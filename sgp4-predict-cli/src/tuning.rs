@@ -45,7 +45,7 @@ impl RefinementArgs {
 }
 
 impl TransitTuningArgs {
-    pub fn build(&self) -> anyhow::Result<TransitIterOpts<'static>> {
+    pub fn build(&self) -> anyhow::Result<TransitIterOpts> {
         Ok(TransitIterOpts {
             min_step: chrono(self.min_step, "min-step")?,
             max_step: chrono(self.max_step, "max-step")?,
@@ -53,7 +53,6 @@ impl TransitTuningArgs {
             max_transit_duration: chrono(self.max_transit_duration, "max-transit-duration")?,
             skip_leading_partial: self.skip_leading_partial,
             clamp_to_interval: self.clamp_to_interval,
-            horizon_mask: None,
         })
     }
 

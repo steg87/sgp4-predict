@@ -12,11 +12,11 @@ publishes it verbatim as the GitHub Release body — see `docs/RELEASING.md`.
 
 ### Added
 
-- `HorizonMask`, an azimuth-dependent minimum elevation built with `HorizonMask::from_slice`, and `TransitIterOpts::horizon_mask` to apply it to `transits_iter_with_opts` and `detect_transit_with_opts`. `Azimuth` and `Elevation` name the `Degrees` in its signature, and `Error::InvalidHorizonMask` reports a bad one.
+- `HorizonMask`, an azimuth-dependent minimum elevation built with `HorizonMask::from_slice` and raised with `HorizonMask::with_floor`. Pass `&mask` as the `min_elevation` of `transits_iter` or `detect_transit`; a pass masked part-way through is reported as separate transits. `Error::InvalidHorizonMask` reports a bad one.
 
 ### Changed
 
-- **Breaking:** `TransitIterOpts` gains a lifetime parameter for the mask it borrows, and no longer implements `Eq` or `Hash`.
+- **Breaking:** the `min_elevation` parameter of `transits_iter`, `transits_iter_with_opts`, `detect_transit` and `detect_transit_with_opts` takes `impl Into<HorizonMask>`, and `TransitIter::new` takes a `HorizonMask` instead of radians. `Degrees` and `Radians` arguments compile unchanged.
 - `TimeWindow::clamp_to` is renamed `TimeWindow::clip_to`. Rust 1.100 added an unstable std method named `clamp_to` that collides with it on the window types, which derive `Ord`; once stabilised it would shadow this one.
 
 ## [0.7.0] - 2026-11-12

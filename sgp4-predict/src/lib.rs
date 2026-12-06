@@ -158,7 +158,7 @@ use thiserror::Error as ThisError;
 pub use sgp4::{Classification, Elements, TleError};
 
 pub use crate::{
-    angle::{Azimuth, Degrees, Elevation, Radians},
+    angle::{Degrees, Radians},
     aoi::{
         AoiIter, AoiIterOpts, AoiWindow, Area, Circle, Coverage, Error as AoiError, FillRule,
         Polygon, Rectangle,

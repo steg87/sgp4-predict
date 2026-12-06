@@ -415,17 +415,12 @@ fn glasgow() -> GeodeticPoint {
     }
 }
 
-fn transits_with(min: f64, mask: Option<&HorizonMask>) -> Vec<sgp4_predict::Transit> {
+fn transits_with(min_elevation: impl Into<HorizonMask>) -> Vec<sgp4_predict::Transit> {
     let p = Predictor::new(common::create_tle()).unwrap();
-    p.transits_iter_with_opts(
+    p.transits_iter(
         glasgow(),
         common::datetime("2025-12-20T12:00:00Z")..common::datetime("2025-12-27T12:00:00Z"),
-        Degrees(min),
-        TransitIterOpts {
-            horizon_mask: mask,
-            ..TransitIterOpts::default()
-        },
-        Refinement::default(),
+        min_elevation,
     )
     .collect::<Result<_, _>>()
     .unwrap()
@@ -434,52 +429,62 @@ fn transits_with(min: f64, mask: Option<&HorizonMask>) -> Vec<sgp4_predict::Tran
 #[test]
 fn test_flat_horizon_mask_matches_min_elevation() {
     let flat = HorizonMask::from_slice(&[(Degrees(0.0), Degrees(30.0))]).unwrap();
-    let masked = transits_with(0.0, Some(&flat));
-    let plain = transits_with(30.0, None);
+    let masked = transits_with(&flat);
+    let plain = transits_with(Degrees(30.0));
     assert!(!plain.is_empty());
-    // The two scans take different steps, so a ~1-minute graze just above 30°
-    // can be found by only one of them; every pass the mask scan reports must
-    // still be the plain one.
-    assert!(!masked.is_empty());
-    for m in &masked {
-        let p = plain
-            .iter()
-            .find(|p| (m.start - p.start).num_milliseconds().abs() < 100)
-            .expect("masked pass has a plain counterpart");
+    assert_eq!(masked.len(), plain.len());
+    for (m, p) in masked.iter().zip(&plain) {
+        assert!((m.start - p.start).num_milliseconds().abs() < 100);
         assert!((m.end - p.end).num_milliseconds().abs() < 100);
     }
 }
 
 #[test]
-fn test_horizon_mask_blocking_one_side_shortens_passes() {
-    // Block the whole eastern half of the sky below 40°.
+fn test_horizon_mask_finds_every_visible_segment() {
+    // A 60° wall across the southern sky: passes rise or set behind it and are
+    // clear only to the north.
     let mask = HorizonMask::from_slice(&[
-        (Degrees(0.0), Degrees(0.0)),
-        (Degrees(90.0), Degrees(40.0)),
-        (Degrees(180.0), Degrees(0.0)),
+        (Degrees(80.0), Degrees(0.0)),
+        (Degrees(90.0), Degrees(60.0)),
+        (Degrees(270.0), Degrees(60.0)),
+        (Degrees(280.0), Degrees(0.0)),
     ])
-    .unwrap();
-    let plain = transits_with(0.0, None);
-    let masked = transits_with(0.0, Some(&mask));
-    let total = |t: &[sgp4_predict::Transit]| {
-        t.iter()
-            .map(|t| (t.end - t.start).num_seconds())
-            .sum::<i64>()
-    };
-    assert!(total(&masked) < total(&plain));
-
-    // At each masked pass's edges the satellite sits on the mask or on the
-    // 0° horizon, never below the mask.
+    .unwrap()
+    .with_floor(Degrees(5.0));
+    let masked = transits_with(&mask);
     let p = Predictor::new(common::create_tle()).unwrap();
-    for t in &masked {
-        for edge in [t.start, t.end] {
-            let o = p.observe_at(edge, glasgow()).unwrap();
-            let floor = mask.elevation_at(o.azimuth).degrees().max(0.0);
-            assert!(
-                (o.elevation.degrees() - floor).abs() < 0.05,
-                "edge at {edge} is {} but floor is {floor}",
-                o.elevation.degrees()
-            );
+    let height = |t| {
+        let o = p.observe_at(t, glasgow()).unwrap();
+        o.elevation.degrees() - mask.elevation_at(o.azimuth).degrees()
+    };
+    let covered = |t| masked.iter().any(|tr| tr.start <= t && t <= tr.end);
+
+    // Brute-force oracle: every visible run of 30 s or more is reported.
+    let mut t = common::datetime("2025-12-20T12:00:00Z");
+    let end = common::datetime("2025-12-27T12:00:00Z");
+    let mut run_start = None;
+    let mut runs = 0;
+    while t < end {
+        match (height(t) > 0.0, run_start) {
+            (true, None) => run_start = Some(t),
+            (false, Some(s)) => {
+                if t - s >= Duration::seconds(30) {
+                    runs += 1;
+                    let mid = s + (t - s) / 2;
+                    assert!(covered(mid), "visible run {s}..{t} not reported");
+                }
+                run_start = None;
+            }
+            _ => {}
+        }
+        t += Duration::seconds(5);
+    }
+    assert!(runs > 0);
+
+    // Every reported edge sits on the mask.
+    for tr in &masked {
+        for edge in [tr.start, tr.end] {
+            assert!(height(edge).abs() < 0.05, "edge at {edge} is off the mask");
         }
     }
 }
@@ -487,18 +492,10 @@ fn test_horizon_mask_blocking_one_side_shortens_passes() {
 #[test]
 fn test_detect_transit_honours_horizon_mask() {
     let p = Predictor::new(common::create_tle()).unwrap();
-    let t = transits_with(0.0, None)[0];
+    let t = transits_with(Degrees(0.0))[0];
     let mid = t.start + (t.end - t.start) / 2;
     let high = HorizonMask::from_slice(&[(Degrees(0.0), Degrees(89.0))]).unwrap();
-    let opts = TransitIterOpts {
-        horizon_mask: Some(&high),
-        ..TransitIterOpts::default()
-    };
-    assert!(
-        p.detect_transit_with_opts(mid, glasgow(), Degrees(0.0), opts)
-            .unwrap()
-            .is_none()
-    );
+    assert!(p.detect_transit(mid, glasgow(), &high).unwrap().is_none());
     assert!(
         p.detect_transit(mid, glasgow(), Degrees(0.0))
             .unwrap()
