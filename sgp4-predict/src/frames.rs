@@ -442,6 +442,11 @@ impl EnuState {
         }
     }
 
+    /// Azimuth in radians, `atan2(east, north)`: north 0, clockwise.
+    pub(crate) fn azimuth(&self) -> f64 {
+        self.position.x.atan2(self.position.y)
+    }
+
     /// Return `(elevation, elevation_rate)` in radians and radians per second.
     ///
     /// Used internally as the derivative function for Newton-Raphson refinement

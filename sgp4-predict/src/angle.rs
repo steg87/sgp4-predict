@@ -12,6 +12,12 @@ use std::{cmp::Ordering, fmt};
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Default)]
 pub struct Degrees(pub f64);
 
+/// A compass bearing, clockwise from north.
+pub type Azimuth = Degrees;
+
+/// An angle above the horizon.
+pub type Elevation = Degrees;
+
 /// An angle in radians.
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Default)]
 pub struct Radians(pub f64);

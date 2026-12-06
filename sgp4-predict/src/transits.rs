@@ -17,11 +17,13 @@
 //! [`Predictor::prediction_iter`]: crate::Predictor::prediction_iter
 //! [`Predictor::observation_iter`]: crate::Predictor::observation_iter
 
+use std::f64::consts::TAU;
+
 use chrono::{DateTime, Duration, Utc};
 
 use crate::{
-    Predictor, Result,
-    angle::Radians,
+    Error, Predictor, Result,
+    angle::{Azimuth, Elevation, Radians},
     detect::{
         self, Direction, EventFunction, EventIter, FixedStep, MIN_POSITIVE_STEP, Sample,
         ThresholdStep, WindowIter,
@@ -79,30 +81,133 @@ pub(crate) struct ElevationAboveMin {
     predictor: Predictor,
     observer: GeodeticPoint,
     min_elevation: f64,
+    horizon_mask: Option<HorizonMask>,
 }
 
 impl EventFunction for ElevationAboveMin {
     fn sample(&mut self, t: DateTime<Utc>) -> Result<Option<Sample>> {
-        let (el, el_rate) = self
+        let enu = self
             .predictor
             .propagate(t)?
             .to_ecef(t)
-            .to_enu(self.observer)
-            .elevation_and_rate();
+            .to_enu(self.observer);
+        let (el, el_rate) = enu.elevation_and_rate();
+        let mut value = el - self.min_elevation;
+        // The mask is only consulted for a sample that is already visible. Where
+        // it is higher than `min_elevation`, `el - mask` is the signed distance
+        // to the effective threshold, so the value stays continuous across the
+        // crossing. `rate` remains the elevation rate, which ignores the mask's
+        // own slope in azimuth: refinement still converges (Brent is the
+        // fallback) but the step can overshoot a sliver narrower than itself.
+        if value > 0.0
+            && let Some(mask) = &self.horizon_mask
+        {
+            value = value.min(el - mask.at(enu.azimuth()));
+        }
         Ok(Some(Sample {
             time: t,
-            value: el - self.min_elevation,
+            value,
             rate: Some(el_rate),
         }))
     }
+}
+
+/// One linear piece of a [`HorizonMask`]: elevation `el` at azimuth `az`,
+/// rising `slope` radians per radian of azimuth until the next piece.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Segment {
+    az: f64,
+    el: f64,
+    slope: f64,
+}
+
+/// An azimuth-dependent minimum elevation, linearly interpolated between the
+/// points it was built from and wrapping across north.
+///
+/// Azimuth is measured as in [`Observation::azimuth`]: from north, clockwise.
+/// Build it once with [`HorizonMask::from_slice`] and pass it to
+/// [`TransitIterOpts::horizon_mask`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct HorizonMask {
+    segments: Vec<Segment>,
+}
+
+impl HorizonMask {
+    /// Build a mask from `(azimuth, elevation)` points, in any order.
+    ///
+    /// Returns [`Error::InvalidHorizonMask`] if `points` is empty, holds a
+    /// non-finite value, or repeats an azimuth (modulo 360°).
+    pub fn from_slice(points: &[(Azimuth, Elevation)]) -> Result<Self> {
+        let bad = |msg: &str| Err(Error::InvalidHorizonMask(msg.into()));
+        if points.is_empty() {
+            return bad("no points");
+        }
+        if points
+            .iter()
+            .any(|(a, e)| !a.0.is_finite() || !e.0.is_finite())
+        {
+            return bad("non-finite value");
+        }
+        let mut pts: Vec<(f64, f64)> = points
+            .iter()
+            .map(|&(a, e)| (wrap(a.normalized().radians()), e.radians()))
+            .collect();
+        pts.sort_by(|a, b| a.0.total_cmp(&b.0));
+        if pts.windows(2).any(|w| w[0].0 == w[1].0) {
+            return bad("repeated azimuth");
+        }
+        let n = pts.len();
+        let segments = (0..n)
+            .map(|i| {
+                let (az, el) = pts[i];
+                // The last piece runs on to the first point, one turn later.
+                let (next_az, next_el) = match pts.get(i + 1) {
+                    Some(&p) => p,
+                    None => (pts[0].0 + TAU, pts[0].1),
+                };
+                Segment {
+                    az,
+                    el,
+                    slope: (next_el - el) / (next_az - az),
+                }
+            })
+            .collect();
+        Ok(Self { segments })
+    }
+
+    /// The mask elevation at `azimuth`.
+    #[must_use]
+    pub fn elevation_at(&self, azimuth: impl Into<Radians>) -> Radians {
+        Radians(self.at(azimuth.into().to_f64()))
+    }
+
+    fn at(&self, azimuth: f64) -> f64 {
+        let mut a = wrap(azimuth);
+        let i = self.segments.partition_point(|s| s.az <= a);
+        // Before the first point, the last piece is still running.
+        let seg = match i.checked_sub(1) {
+            Some(i) => self.segments[i],
+            None => {
+                a += TAU;
+                self.segments[self.segments.len() - 1]
+            }
+        };
+        seg.el + seg.slope * (a - seg.az)
+    }
+}
+
+/// Normalise radians into `[0, 2π)`.
+fn wrap(a: f64) -> f64 {
+    let a = a.rem_euclid(TAU);
+    if a >= TAU { 0.0 } else { a }
 }
 
 /// Tuning knobs for [`TransitIter`]'s coarse scan and window walk.
 ///
 /// Pass a customised value to
 /// [`Predictor::transits_iter_with_opts`](crate::Predictor::transits_iter_with_opts).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct TransitIterOpts {
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TransitIterOpts<'a> {
     /// Lower bound of the adaptive coarse-scan step (`ThresholdStep::min`).
     pub min_step: Duration,
     /// Upper bound of the adaptive coarse-scan step (`ThresholdStep::max`),
@@ -123,9 +228,13 @@ pub struct TransitIterOpts {
     /// past the interval to find its true LOS by default; set to `true` to
     /// instead clamp its end to the interval bounds.
     pub clamp_to_interval: bool,
+    /// Terrain or obstruction profile: a pass only counts while the satellite
+    /// is above both `min_elevation` and the mask at its azimuth. `None` (the
+    /// default) applies `min_elevation` alone. Build the mask once and reuse it.
+    pub horizon_mask: Option<&'a HorizonMask>,
 }
 
-impl Default for TransitIterOpts {
+impl Default for TransitIterOpts<'_> {
     fn default() -> Self {
         Self {
             min_step: Duration::seconds(10),
@@ -134,6 +243,7 @@ impl Default for TransitIterOpts {
             max_transit_duration: Duration::hours(1),
             skip_leading_partial: true,
             clamp_to_interval: false,
+            horizon_mask: None,
         }
     }
 }
@@ -174,7 +284,7 @@ impl TransitIter {
         observer: impl Into<GeodeticPoint>,
         interval: impl time::IntervalRange,
         min_elevation: f64,
-        opts: TransitIterOpts,
+        opts: TransitIterOpts<'_>,
         refinement: Refinement,
     ) -> Self {
         let mut builder = WindowIter::builder()
@@ -183,6 +293,7 @@ impl TransitIter {
                 predictor,
                 observer: observer.into(),
                 min_elevation,
+                horizon_mask: opts.horizon_mask.cloned(),
             })
             .step(ThresholdStep {
                 min: opts.min_step.max(MIN_POSITIVE_STEP),
@@ -244,7 +355,7 @@ impl Predictor {
         observer: impl Into<GeodeticPoint>,
         interval: impl IntervalRange,
         min_elevation: impl Into<Radians>,
-        opts: TransitIterOpts,
+        opts: TransitIterOpts<'_>,
         refinement: Refinement,
     ) -> TransitIter {
         TransitIter::new(
@@ -281,20 +392,22 @@ impl Predictor {
     }
 
     /// Like [`Predictor::detect_transit`], but with a customized walk step
-    /// and max transit duration. Only [`TransitIterOpts::walk_step`] and
-    /// [`TransitIterOpts::max_transit_duration`] are used — the other fields
-    /// don't apply to this single-point detection.
+    /// and max transit duration. Only [`TransitIterOpts::walk_step`],
+    /// [`TransitIterOpts::max_transit_duration`] and
+    /// [`TransitIterOpts::horizon_mask`] are used — the other fields don't
+    /// apply to this single-point detection.
     pub fn detect_transit_with_opts(
         &self,
         t: DateTime<Utc>,
         observer: impl Into<GeodeticPoint>,
         min_elevation: impl Into<Radians>,
-        opts: TransitIterOpts,
+        opts: TransitIterOpts<'_>,
     ) -> Result<Option<Transit>> {
         let mut f = ElevationAboveMin {
             predictor: self.clone(),
             observer: observer.into(),
             min_elevation: min_elevation.into().to_f64(),
+            horizon_mask: opts.horizon_mask.cloned(),
         };
         let window = detect::detect_window(
             &mut f,
@@ -385,5 +498,65 @@ impl Predictor {
             "peak elevation found"
         );
         Ok((peak_t, obs))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Degrees;
+
+    fn mask(points: &[(f64, f64)]) -> HorizonMask {
+        let p: Vec<_> = points
+            .iter()
+            .map(|&(a, e)| (Degrees(a), Degrees(e)))
+            .collect();
+        HorizonMask::from_slice(&p).unwrap()
+    }
+
+    fn at(m: &HorizonMask, az: f64) -> f64 {
+        m.elevation_at(Degrees(az)).degrees()
+    }
+
+    #[test]
+    fn test_interpolates_between_points() {
+        let m = mask(&[(0.0, 0.0), (90.0, 30.0), (180.0, 30.0)]);
+        assert!((at(&m, 45.0) - 15.0).abs() < 1e-9);
+        assert!((at(&m, 90.0) - 30.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn test_wraps_across_north_and_normalises_azimuth() {
+        let m = mask(&[(10.0, 10.0), (350.0, 30.0)]);
+        // 350° → 10° is 20° wide, so north (360°) is halfway.
+        assert!((at(&m, 0.0) - 20.0).abs() < 1e-9);
+        assert!((at(&m, 5.0) - 15.0).abs() < 1e-9);
+        assert!((at(&m, -10.0) - 30.0).abs() < 1e-9);
+        assert!((at(&m, 370.0) - 10.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn test_single_point_is_constant_and_input_order_is_free() {
+        assert!((at(&mask(&[(200.0, 12.0)]), 77.0) - 12.0).abs() < 1e-9);
+        assert_eq!(
+            mask(&[(180.0, 5.0), (0.0, 1.0), (90.0, 3.0)]),
+            mask(&[(0.0, 1.0), (90.0, 3.0), (180.0, 5.0)])
+        );
+    }
+
+    #[test]
+    fn test_from_slice_rejects_bad_input() {
+        let d = |a, e| (Degrees(a), Degrees(e));
+        for pts in [
+            vec![],
+            vec![d(f64::NAN, 1.0)],
+            vec![d(1.0, f64::INFINITY)],
+            vec![d(10.0, 1.0), d(370.0, 2.0)],
+        ] {
+            assert!(matches!(
+                HorizonMask::from_slice(&pts),
+                Err(Error::InvalidHorizonMask(_))
+            ));
+        }
     }
 }

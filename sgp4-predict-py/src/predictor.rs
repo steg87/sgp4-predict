@@ -349,7 +349,7 @@ fn transit_opts(
     max_transit_duration: Option<Duration>,
     skip_leading_partial: Option<bool>,
     clamp_to_interval: Option<bool>,
-) -> TransitIterOpts {
+) -> TransitIterOpts<'static> {
     let d = TransitIterOpts::default();
     TransitIterOpts {
         min_step: min_step.unwrap_or(d.min_step),
@@ -358,6 +358,7 @@ fn transit_opts(
         max_transit_duration: max_transit_duration.unwrap_or(d.max_transit_duration),
         skip_leading_partial: skip_leading_partial.unwrap_or(d.skip_leading_partial),
         clamp_to_interval: clamp_to_interval.unwrap_or(d.clamp_to_interval),
+        horizon_mask: None,
     }
 }
 
@@ -989,6 +990,7 @@ mod tests {
                 max_transit_duration: secs(4),
                 skip_leading_partial: false,
                 clamp_to_interval: true,
+                horizon_mask: None,
             }
         );
 

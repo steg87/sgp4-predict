@@ -125,6 +125,14 @@ Tests validate against the TLE's mean elements (`ω + M` advancing at the mean m
 
 `TransitIter` steps adaptively — large steps when descending or far from `min_elevation`, smaller when approaching. Step bounds, the boundary-walk step and the max transit duration come from `TransitIterOpts`. On an Outside→Inside transition it refines the crossing time via `roots.rs`: Newton-Raphson first (elevation rate as the derivative), falling back to Brent's method (bracketed, guaranteed) if that fails.
 
+### Horizon mask (`HorizonMask` in `transits.rs`)
+
+`TransitIterOpts::horizon_mask` is a **borrow** (`Option<&'a HorizonMask>`) so the opts stay `Copy`; `ElevationAboveMin` clones it once at construction, which keeps `TransitIter` lifetime-free. Fields are private: `from_slice` is the only constructor, and it precomputes one `Segment { az, el, slope }` per piece (including the wrap past north), so a lookup is a `partition_point` and a multiply-add.
+
+**The sample is `el − max(min_elevation, mask(az))`, not a constant negative for a masked-out sample.** The value stays continuous at the mask crossing, so refinement has a real zero, and a `Sample` with `rate` is still returned so `ThresholdStep` keeps skipping. The mask is read only when `el > min_elevation`, so a `None` mask or a sub-horizon sample costs nothing extra.
+
+`rate` is still the elevation rate, not the derivative of `el − mask(az(t))`. Newton converges anyway or falls back to Brent, but a coarse step can miss a graze shorter than itself — as can the plain scan, so a flat mask and the equivalent `min_elevation` can disagree about a ~1-minute pass just over the threshold (`test_flat_horizon_mask_matches_min_elevation` pins that every masked pass has a plain counterpart, not the reverse). An azimuth rate would fix it; not done.
+
 ### `IntervalRange` and `TimeWindow` traits (`time.rs`)
 
 Both `Range<DateTime<Utc>>` and `Transit` implement `IntervalRange`, so a `Transit` can be passed directly as an interval to `prediction_iter` or `observation_iter` to iterate over one pass.
