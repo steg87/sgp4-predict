@@ -371,7 +371,8 @@ pub enum Error {
     /// and no orbit plane.
     #[error("state has no orbit plane")]
     NoOrbitPlane,
-    /// A [`HorizonMask`] was empty, non-finite or had a repeated azimuth.
+    /// A [`HorizonMask`] was empty, non-finite or had more than two points at
+    /// one azimuth.
     #[error("invalid horizon mask: {0}")]
     InvalidHorizonMask(String),
     /// Escape hatch for custom `EventFunction` implementations (`generics`

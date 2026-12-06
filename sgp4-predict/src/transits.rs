@@ -196,8 +196,12 @@ impl From<&HorizonMask> for HorizonMask {
 impl HorizonMask {
     /// Build a mask from `(azimuth, elevation)` points in degrees, in any order.
     ///
+    /// Two points at the same azimuth make a vertical edge: the first listed is
+    /// the elevation approached clockwise, the second the one it steps to.
+    ///
     /// Returns [`Error::InvalidHorizonMask`] if `points` is empty, holds a
-    /// non-finite value, or repeats an azimuth (modulo 360°).
+    /// non-finite value, or has more than two points at one azimuth (modulo
+    /// 360°).
     pub fn from_slice(points: &[(Degrees, Degrees)]) -> Result<Self> {
         let bad = |msg: &str| Err(Error::InvalidHorizonMask(msg.into()));
         if points.is_empty() {
@@ -214,12 +218,15 @@ impl HorizonMask {
             // Normalised in degrees first, so 370° and 10° compare equal exactly.
             .map(|&(a, e)| (wrap(a.normalized().radians()), e.radians()))
             .collect();
+        // Stable, so an edge's two points keep their listed order.
         pts.sort_by(|a, b| a.0.total_cmp(&b.0));
-        if pts.windows(2).any(|w| w[0].0 == w[1].0) {
-            return bad("repeated azimuth");
+        if pts.windows(3).any(|w| w[0].0 == w[2].0) {
+            return bad("more than two points at one azimuth");
         }
         let n = pts.len();
         let segments = (0..n)
+            // An edge's first point only ends the piece before it.
+            .filter(|&i| pts.get(i + 1).is_none_or(|p| p.0 != pts[i].0))
             .map(|i| {
                 let (az, el) = pts[i];
                 // The last piece runs on to the first point, one turn later.
@@ -659,13 +666,26 @@ mod tests {
     }
 
     #[test]
+    fn test_repeated_azimuth_is_a_vertical_edge() {
+        // Flat at 0° up to 90°, stepping to 40° there, back to 0° at 180°.
+        let m = mask(&[(0.0, 0.0), (90.0, 0.0), (90.0, 40.0), (180.0, 0.0)]);
+        assert!((at(&m, 89.9) - 0.0).abs() < 1e-9);
+        assert!((at(&m, 90.0) - 40.0).abs() < 1e-9);
+        assert!((at(&m, 135.0) - 20.0).abs() < 1e-9);
+        // A closing 360° point equal to the 0° one is harmless.
+        let m = mask(&[(0.0, 5.0), (180.0, 25.0), (360.0, 5.0)]);
+        assert!((at(&m, 90.0) - 15.0).abs() < 1e-9);
+        assert!((at(&m, 270.0) - 15.0).abs() < 1e-9);
+    }
+
+    #[test]
     fn test_from_slice_rejects_bad_input() {
         let d = |a, e| (Degrees(a), Degrees(e));
         for pts in [
             vec![],
             vec![d(f64::NAN, 1.0)],
             vec![d(1.0, f64::INFINITY)],
-            vec![d(10.0, 1.0), d(370.0, 2.0)],
+            vec![d(10.0, 1.0), d(370.0, 2.0), d(10.0, 3.0)],
         ] {
             assert!(matches!(
                 HorizonMask::from_slice(&pts),
