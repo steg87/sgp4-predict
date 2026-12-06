@@ -118,12 +118,11 @@ impl GroundStation {
         if self.horizon_mask.is_empty() {
             return Ok(Degrees(min_elevation_deg).into());
         }
-        let points: Vec<_> = self
+        let points = self
             .horizon_mask
             .iter()
-            .map(|p| (Degrees(p.azimuth), Degrees(p.elevation)))
-            .collect();
-        Ok(HorizonMask::from_slice(&points)
+            .map(|p| (Degrees(p.azimuth), Degrees(p.elevation)));
+        Ok(HorizonMask::new(points)
             .context("horizon_mask")?
             .with_floor(Degrees(min_elevation_deg)))
     }

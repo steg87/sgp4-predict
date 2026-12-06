@@ -428,7 +428,7 @@ fn transits_with(min_elevation: impl Into<HorizonMask>) -> Vec<sgp4_predict::Tra
 
 #[test]
 fn test_flat_horizon_mask_matches_min_elevation() {
-    let flat = HorizonMask::from_slice(&[(Degrees(0.0), Degrees(30.0))]).unwrap();
+    let flat = HorizonMask::new([(Degrees(0.0), Degrees(30.0))]).unwrap();
     let masked = transits_with(&flat);
     let plain = transits_with(Degrees(30.0));
     assert!(!plain.is_empty());
@@ -443,7 +443,7 @@ fn test_flat_horizon_mask_matches_min_elevation() {
 fn test_horizon_mask_finds_every_visible_segment() {
     // A 60° wall across the southern sky: passes rise or set behind it and are
     // clear only to the north.
-    let mask = HorizonMask::from_slice(&[
+    let mask = HorizonMask::new([
         (Degrees(80.0), Degrees(0.0)),
         (Degrees(90.0), Degrees(60.0)),
         (Degrees(270.0), Degrees(60.0)),
@@ -494,7 +494,7 @@ fn test_detect_transit_honours_horizon_mask() {
     let p = Predictor::new(common::create_tle()).unwrap();
     let t = transits_with(Degrees(0.0))[0];
     let mid = t.start + (t.end - t.start) / 2;
-    let high = HorizonMask::from_slice(&[(Degrees(0.0), Degrees(89.0))]).unwrap();
+    let high = HorizonMask::new([(Degrees(0.0), Degrees(89.0))]).unwrap();
     assert!(p.detect_transit(mid, glasgow(), &high).unwrap().is_none());
     assert!(
         p.detect_transit(mid, glasgow(), Degrees(0.0))

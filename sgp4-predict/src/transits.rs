@@ -156,7 +156,7 @@ struct Segment {
 ///
 /// ```
 /// # use sgp4_predict::{Degrees, HorizonMask};
-/// let mask = HorizonMask::from_slice(&[
+/// let mask = HorizonMask::new([
 ///     (Degrees(0.0), Degrees(5.0)),
 ///     (Degrees(90.0), Degrees(25.0)),
 ///     (Degrees(180.0), Degrees(5.0)),
@@ -202,22 +202,19 @@ impl HorizonMask {
     /// Returns [`Error::InvalidHorizonMask`] if `points` is empty, holds a
     /// non-finite value, or has more than two points at one azimuth (modulo
     /// 360°).
-    pub fn from_slice(points: &[(Degrees, Degrees)]) -> Result<Self> {
+    pub fn new(points: impl IntoIterator<Item = (Degrees, Degrees)>) -> Result<Self> {
         let bad = |msg: &str| Err(Error::InvalidHorizonMask(msg.into()));
-        if points.is_empty() {
+        let mut pts: Vec<(f64, f64)> = points
+            .into_iter()
+            // Normalised in degrees first, so 370° and 10° compare equal exactly.
+            .map(|(a, e)| (wrap(a.normalized().radians()), e.radians()))
+            .collect();
+        if pts.is_empty() {
             return bad("no points");
         }
-        if points
-            .iter()
-            .any(|(a, e)| !a.0.is_finite() || !e.0.is_finite())
-        {
+        if pts.iter().any(|(a, e)| !a.is_finite() || !e.is_finite()) {
             return bad("non-finite value");
         }
-        let mut pts: Vec<(f64, f64)> = points
-            .iter()
-            // Normalised in degrees first, so 370° and 10° compare equal exactly.
-            .map(|&(a, e)| (wrap(a.normalized().radians()), e.radians()))
-            .collect();
         // Stable, so an edge's two points keep their listed order.
         pts.sort_by(|a, b| a.0.total_cmp(&b.0));
         if pts.windows(3).any(|w| w[0].0 == w[2].0) {
@@ -627,11 +624,7 @@ mod tests {
     use super::*;
 
     fn mask(points: &[(f64, f64)]) -> HorizonMask {
-        let p: Vec<_> = points
-            .iter()
-            .map(|&(a, e)| (Degrees(a), Degrees(e)))
-            .collect();
-        HorizonMask::from_slice(&p).unwrap()
+        HorizonMask::new(points.iter().map(|&(a, e)| (Degrees(a), Degrees(e)))).unwrap()
     }
 
     fn at(m: &HorizonMask, az: f64) -> f64 {
@@ -679,7 +672,7 @@ mod tests {
     }
 
     #[test]
-    fn test_from_slice_rejects_bad_input() {
+    fn test_new_rejects_bad_input() {
         let d = |a, e| (Degrees(a), Degrees(e));
         for pts in [
             vec![],
@@ -688,7 +681,7 @@ mod tests {
             vec![d(10.0, 1.0), d(370.0, 2.0), d(10.0, 3.0)],
         ] {
             assert!(matches!(
-                HorizonMask::from_slice(&pts),
+                HorizonMask::new(pts),
                 Err(Error::InvalidHorizonMask(_))
             ));
         }

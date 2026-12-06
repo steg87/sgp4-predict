@@ -26,11 +26,7 @@ pub struct HorizonMask {
 impl HorizonMask {
     #[new]
     fn new(points: Vec<(f64, f64)>) -> PyResult<Self> {
-        let points: Vec<_> = points
-            .into_iter()
-            .map(|(a, e)| (Degrees(a), Degrees(e)))
-            .collect();
-        sgp4_predict::HorizonMask::from_slice(&points)
+        sgp4_predict::HorizonMask::new(points.into_iter().map(|(a, e)| (Degrees(a), Degrees(e))))
             .map(|inner| Self { inner })
             .map_err(to_py_err)
     }
