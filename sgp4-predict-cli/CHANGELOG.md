@@ -11,6 +11,10 @@ publishes it verbatim as the GitHub Release body — see `docs/RELEASING.md`.
 
 ## [Unreleased]
 
+### Added
+
+- An optional `horizon_mask` on each ground station in the config file. `transits` reports only time spent above it, and `--output-args` records it as `horizon-mask`.
+
 ## [0.7.0] - 2026-11-12
 
 ## [0.6.0] - 2026-11-12

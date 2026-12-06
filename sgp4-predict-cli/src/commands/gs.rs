@@ -50,9 +50,13 @@ fn add(mut config: Config, path: &Path, args: GsAddArgs) -> anyhow::Result<()> {
     // Reject a bad location before it reaches the file, not on next lookup.
     location.validate()?;
 
-    config
-        .groundstations
-        .insert(id.clone(), GroundStation { location });
+    config.groundstations.insert(
+        id.clone(),
+        GroundStation {
+            location,
+            horizon_mask: Vec::new(),
+        },
+    );
     config.save(path)?;
 
     if !existed {
