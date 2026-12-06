@@ -13,6 +13,7 @@ from sgp4_predict import (
     Classification,
     Elements,
     GeodeticPoint,
+    HorizonMask,
     IlluminationState,
     Interval,
     IntervalRange,
@@ -192,6 +193,33 @@ def test_transits_iter_duration_in_range():
     for t in transits:
         dur = t.duration.total_seconds()
         assert 60 <= dur <= 960, f"transit duration {dur:.1f}s out of range"
+
+
+def test_horizon_mask_blocks_and_splits_passes():
+    p = make_predictor()
+    plain = list(p.transits_iter(GLASGOW, INTERVAL, min_elevation_deg=5.0))
+    # A 60° wall across the southern sky.
+    mask = HorizonMask([(80, 0), (90, 60), (270, 60), (280, 0)])
+    masked = list(p.transits_iter(GLASGOW, INTERVAL, 5.0, horizon_mask=mask))
+    assert masked
+    assert sum((t.duration for t in masked), timedelta()) < sum(
+        (t.duration for t in plain), timedelta()
+    )
+    # Every masked transit lies inside a plain one.
+    for m in masked:
+        assert any(q.start <= m.start and m.end <= q.end for q in plain)
+
+    t0 = plain[0]
+    mid = t0.start + (t0.end - t0.start) / 2
+    wall = HorizonMask([(0, 89)])
+    assert p.detect_transit(mid, GLASGOW, 5.0, horizon_mask=wall) is None
+
+
+def test_horizon_mask_interpolates_and_rejects_bad_points():
+    mask = HorizonMask([(0, 0), (90, 30)])
+    assert mask.elevation_at_deg(45) == pytest.approx(15.0)
+    with pytest.raises(ValueError):
+        HorizonMask([])
 
 
 def test_transits_lazy_iteration():

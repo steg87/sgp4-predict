@@ -13,6 +13,7 @@ use crate::{
     convert::IntervalArg,
     elements::Elements,
     errors::to_py_err,
+    horizon_mask::{HorizonMask, threshold},
     tle::Tle,
     types::{
         AoiWindow, Apsis, ApsisEvent, Illumination, IlluminationState, MeanElementSet, Observation,
@@ -529,6 +530,8 @@ impl Predictor {
     ///
     /// `interval` must expose `.start` and `.end` datetime properties.
     /// `min_elevation_deg`: minimum elevation above the horizon in degrees.
+    /// `horizon_mask` raises it per azimuth; a pass blocked part-way through
+    /// is reported as separate transits.
     ///
     /// The keyword-only arguments tune the coarse scan; each defaults to the
     /// library's own value.
@@ -549,6 +552,7 @@ impl Predictor {
         interval,
         min_elevation_deg,
         *,
+        horizon_mask = None,
         min_step = None,
         max_step = None,
         walk_step = None,
@@ -561,6 +565,7 @@ impl Predictor {
         observer: &GeodeticPoint,
         interval: IntervalArg,
         min_elevation_deg: f64,
+        horizon_mask: Option<&HorizonMask>,
         min_step: Option<Duration>,
         max_step: Option<Duration>,
         walk_step: Option<Duration>,
@@ -582,7 +587,7 @@ impl Predictor {
             inner: self.inner.transits_iter_with_opts(
                 observer.inner,
                 start..end,
-                Degrees(min_elevation_deg),
+                threshold(min_elevation_deg, horizon_mask),
                 opts,
                 refinement,
             ),
@@ -828,7 +833,8 @@ impl Predictor {
 
     /// Detect whether a transit is in progress at time `t`.
     ///
-    /// Returns `None` if the satellite is below `min_elevation_deg` at `t`.
+    /// Returns `None` if the satellite is below `min_elevation_deg`, or below
+    /// `horizon_mask` at its azimuth, at `t`.
     /// Searches backward and forward to bracket AoS and LoS.
     ///
     /// Raises `RuntimeError` if the transit turns out to be longer than
@@ -839,6 +845,7 @@ impl Predictor {
         observer,
         min_elevation_deg,
         *,
+        horizon_mask = None,
         walk_step = None,
         max_transit_duration = None,
     ))]
@@ -847,6 +854,7 @@ impl Predictor {
         t: DateTime<Utc>,
         observer: &GeodeticPoint,
         min_elevation_deg: f64,
+        horizon_mask: Option<&HorizonMask>,
         walk_step: Option<Duration>,
         max_transit_duration: Option<Duration>,
     ) -> PyResult<Option<Transit>> {
@@ -858,7 +866,12 @@ impl Predictor {
             ..d
         };
         self.inner
-            .detect_transit_with_opts(t, observer.inner, Degrees(min_elevation_deg), opts)
+            .detect_transit_with_opts(
+                t,
+                observer.inner,
+                threshold(min_elevation_deg, horizon_mask),
+                opts,
+            )
             .map(|opt| {
                 opt.map(|t| Transit {
                     start: t.start,
