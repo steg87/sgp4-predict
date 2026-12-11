@@ -293,6 +293,21 @@ impl GeodeticPoint {
     pub fn to_ecef(&self) -> EcefState {
         ecef_from_geodetic(self.latitude, self.longitude, self.altitude)
     }
+
+    /// Elevation of the Sun's centre above this point's horizon at `t`:
+    /// positive by day, negative by night.
+    ///
+    /// Geometric, with no atmospheric refraction. Conventional sunrise is at
+    /// −0.833° and civil twilight ends at −6°.
+    ///
+    /// For the ground beneath the satellite, ask its sub-point:
+    /// `predictor.sub_point(t)?.sun_elevation(t)`.
+    #[must_use]
+    pub fn sun_elevation(&self, t: DateTime<Utc>) -> Radians {
+        let [x, y, z] = sun_position_eci(t);
+        let sun = TemeState::new(Position::new(x, y, z), Velocity::new(0.0, 0.0, 0.0));
+        Radians(sun.to_ecef(t).to_enu(*self).elevation_and_rate().0)
+    }
 }
 
 impl From<&GeodeticPoint> for GeodeticPoint {
@@ -566,6 +581,27 @@ mod tests {
     use crate::angle::Degrees;
     use crate::vectors::{Position, Velocity};
     use chrono::{TimeZone, Utc};
+
+    // --- GeodeticPoint::sun_elevation ---
+
+    #[test]
+    fn test_sun_elevation_known_values() {
+        let point = |lat, lon| GeodeticPoint {
+            latitude: Degrees(lat),
+            longitude: Degrees(lon),
+            altitude: 0.0,
+        };
+        // Greenwich at noon on the June solstice: 90° − 51.48° + 23.44°.
+        let t = Utc.with_ymd_and_hms(2024, 6, 21, 12, 0, 0).unwrap();
+        let el = point(51.48, 0.0).sun_elevation(t).degrees();
+        assert!((el - 61.96).abs() < 0.1, "Greenwich noon: {el}");
+
+        // Near the sub-solar point (Tropic of Cancer, ~noon) and its antipode.
+        let el = point(23.44, 0.0).sun_elevation(t).degrees();
+        assert!(el > 89.0, "sub-solar: {el}");
+        let el = point(-23.44, 180.0).sun_elevation(t).degrees();
+        assert!(el < -89.0, "anti-solar: {el}");
+    }
 
     // --- GeodeticPoint::to_ecef ---
 

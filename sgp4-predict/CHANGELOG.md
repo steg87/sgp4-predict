@@ -13,6 +13,7 @@ publishes it verbatim as the GitHub Release body — see `docs/RELEASING.md`.
 ### Added
 
 - `HorizonMask`, an azimuth-dependent minimum elevation built with `HorizonMask::new` from any iterator of `(azimuth, elevation)` points, in any azimuth range spanning at most 360°, and raised with `HorizonMask::with_floor`. Pass `&mask` as the `min_elevation` of `transits_iter` or `detect_transit`; a pass masked part-way through is reported as separate transits. Two points at the same azimuth make a vertical edge. `Error::InvalidHorizonMask` reports a bad one.
+- `GeodeticPoint::sun_elevation`, the Sun's elevation above a point's horizon at an instant. `predictor.sub_point(t)?.sun_elevation(t)` gives it beneath the satellite.
 - `ShadowModel::Conical`, a dual-cone Earth shadow that reports penumbra. Select it with `Predictor::with_shadow_model`, which `illumination_state` and the illumination iterators both read; `ShadowModel::Cylindrical` stays the default.
 
 ### Changed

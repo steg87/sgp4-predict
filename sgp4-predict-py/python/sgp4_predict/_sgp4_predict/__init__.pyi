@@ -353,6 +353,15 @@ class GeodeticPoint:
         """
     def __eq__(self, other: builtins.object, /) -> builtins.bool: ...
     def __new__(cls, latitude_deg: builtins.float, longitude_deg: builtins.float, altitude: builtins.float) -> GeodeticPoint: ...
+    def sun_elevation_deg(self, t: datetime.datetime) -> builtins.float:
+        r"""
+        Elevation of the Sun's centre above this point's horizon at `t`, in
+        degrees: positive by day, negative by night.
+        
+        Geometric, with no atmospheric refraction. Conventional sunrise is at
+        -0.833 degrees and civil twilight ends at -6. For the ground beneath the
+        satellite, ask its sub-point: `predictor.sub_point(t).sun_elevation_deg(t)`.
+        """
     def __repr__(self) -> builtins.str: ...
 
 @typing.final

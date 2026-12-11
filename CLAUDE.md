@@ -147,6 +147,14 @@ Known limit: an obstruction or gap narrower than `min_step` of track can be miss
 
 The re-scan steps at `min(step, walk_step)`: a shadow lasts minutes, so the finer step is cheap. Known limits: a whole shadow shorter than `step` is missed by the outer scan, and an umbra shorter than the re-scan step between two penumbra samples is missed, which only near-grazing geometry produces. Earth is a sphere of radius `WGS84_A`; oblateness moves edges by about a second.
 
+### Sun elevation on the ground (`GeodeticPoint::sun_elevation`)
+
+**"Illumination", "sunlit" and "eclipse" always mean the satellite; "sun elevation" means the ground.** `IlluminationState` is the satellite against Earth's shadow, a discrete region under a `ShadowModel`. Daylight on the ground is a continuous angle compared against a caller's threshold, which has no penumbra or eclipse; do not reuse the enum for it.
+
+`sun_elevation` lives on `GeodeticPoint` in `frames.rs`, not on `Predictor`: it needs no satellite, and for the ground beneath one it composes as `sub_point(t)?.sun_elevation(t)`. It is geometric (no refraction), and the point's altitude moves it by at most ~10″ since the Sun is 1 AU away.
+
+Deliberately absent: an iterator over windows where the ground track is in daylight. That is mission-specific, and a caller can build it as an `EventFunction` under `generics`. If one is added, use `aoi.rs`'s `ProximityStep` with `max_sub_point_rate`: sun elevation changes no faster than the geodetic zenith turns, so the AoI no-skip guarantee carries over. Clamp to the interval rather than capping `max_window_duration`, because a dawn-dusk orbit's track stays lit or dark for weeks. Give it `rate: None`, because a fixed point's elevation rate is not the derivative once the point moves.
+
 ### `IntervalRange` and `TimeWindow` traits (`time.rs`)
 
 Both `Range<DateTime<Utc>>` and `Transit` implement `IntervalRange`, so a `Transit` can be passed directly as an interval to `prediction_iter` or `observation_iter` to iterate over one pass.
