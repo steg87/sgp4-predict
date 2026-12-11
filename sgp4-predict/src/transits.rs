@@ -225,20 +225,27 @@ impl HorizonMask {
         if pts.iter().any(|(a, e)| !a.is_finite() || !e.is_finite()) {
             return bad("non-finite value");
         }
-        // Sorted as listed, before wrapping, so the point that closes the turn
-        // (360° after 0°, 180° after −180°) stays last. Stable, so an edge's two
-        // points keep their listed order.
-        pts.sort_by(|a, b| a.0.total_cmp(&b.0));
-        if pts[pts.len() - 1].0 - pts[0].0 > 360.0 {
+        let (lo, hi) = pts
+            .iter()
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| {
+                (lo.min(p.0), hi.max(p.0))
+            });
+        if hi - lo > 360.0 {
             return bad("azimuths span more than 360°");
         }
+        // Normalised in degrees first, so 360° and 0° compare equal exactly.
+        let wrapped = |a: f64| wrap(Degrees(a).normalized().radians());
+        // By azimuth. Where two meet, the larger listed one ends the turn (360°
+        // before 0°, 180° before −180°), so it is the elevation approached
+        // clockwise and sorts first. Stable, so an edge listed at one azimuth
+        // keeps its order.
+        pts.sort_by(|a, b| {
+            wrapped(a.0)
+                .total_cmp(&wrapped(b.0))
+                .then(b.0.total_cmp(&a.0))
+        });
         for p in &mut pts {
-            // Normalised in degrees first, so 360° and 0° compare equal exactly.
-            p.0 = wrap(Degrees(p.0).normalized().radians());
-        }
-        // One turn from the smallest listed azimuth: restart it at north.
-        if let Some(i) = (1..pts.len()).find(|&i| pts[i].0 < pts[i - 1].0) {
-            pts.rotate_left(i);
+            p.0 = wrapped(p.0);
         }
         if pts.windows(3).any(|w| w[0].0 == w[2].0) {
             return bad("more than two points at one azimuth");
@@ -722,6 +729,13 @@ mod tests {
         assert!((at(&m, 90.0) - 5.0).abs() < 1e-9);
         assert!((at(&m, 180.0) - 25.0).abs() < 1e-9);
         assert!((at(&m, 270.0) - 15.0).abs() < 1e-9);
+        // A lone closing pair: one ramp all the way round.
+        let m = mask(&[(0.0, 5.0), (360.0, 25.0)]);
+        assert!((at(&m, 0.5) - (5.0 + 20.0 * 0.5 / 360.0)).abs() < 1e-9);
+        assert!((at(&m, 359.0) - (5.0 + 20.0 * 359.0 / 360.0)).abs() < 1e-9);
+        let m = mask(&[(-180.0, 5.0), (180.0, 25.0)]);
+        assert!((at(&m, 180.5) - (5.0 + 20.0 * 0.5 / 360.0)).abs() < 1e-9);
+        assert!((at(&m, 90.0) - 20.0).abs() < 1e-9);
         // -0° is 0°, so the two keep their listed order as an edge.
         let m = mask(&[(-0.0, 10.0), (0.0, 20.0), (180.0, 20.0)]);
         assert!((at(&m, 0.0) - 20.0).abs() < 1e-9);
