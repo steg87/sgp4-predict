@@ -661,7 +661,7 @@ impl Area for Circle {
 /// Implements [`IntervalRange`](crate::IntervalRange), so it can be passed
 /// directly to prediction and observation iterators to cover a specific
 /// overpass, and [`TimeWindow`](crate::TimeWindow) for
-/// [`clamp_to`](crate::TimeWindow::clamp_to).
+/// [`clip_to`](crate::TimeWindow::clip_to).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct AoiWindow {
     /// When the area comes within reach.

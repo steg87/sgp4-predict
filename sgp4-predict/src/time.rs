@@ -150,7 +150,7 @@ pub trait TimeWindow: IntervalRange + Sized {
     ///     ..Utc.with_ymd_and_hms(2024, 1, 1, 1, 30, 0).unwrap();
     ///
     /// // Unlike `intersection`, this gives back a `Transit`, not a bare range.
-    /// let clamped = transit.clamp_to(&window).unwrap();
+    /// let clamped = transit.clip_to(&window).unwrap();
     /// assert_eq!(
     ///     clamped,
     ///     Transit::new(
@@ -162,10 +162,10 @@ pub trait TimeWindow: IntervalRange + Sized {
     /// // Fully outside returns None.
     /// let disjoint = Utc.with_ymd_and_hms(2024, 1, 1, 2, 0, 0).unwrap()
     ///     ..Utc.with_ymd_and_hms(2024, 1, 1, 3, 0, 0).unwrap();
-    /// assert!(transit.clamp_to(&disjoint).is_none());
+    /// assert!(transit.clip_to(&disjoint).is_none());
     /// ```
     #[must_use = "returns the clamped copy; the receiver is unchanged"]
-    fn clamp_to(&self, interval: &impl IntervalRange) -> Option<Self> {
+    fn clip_to(&self, interval: &impl IntervalRange) -> Option<Self> {
         self.intersection(interval)
             .map(|r| self.with_bounds(r.start, r.end))
     }
@@ -307,7 +307,7 @@ mod tests {
 
     #[test]
     fn test_clamp_preserves_payload_fields() {
-        // The blanket clamp_to rebuilds via with_bounds, so fields other than the
+        // The blanket clip_to rebuilds via with_bounds, so fields other than the
         // bounds must survive it.
         use crate::{Illumination, IlluminationState};
 
@@ -319,7 +319,7 @@ mod tests {
         };
 
         let clamped = window
-            .clamp_to(&(start + Duration::minutes(30)..start + Duration::hours(2)))
+            .clip_to(&(start + Duration::minutes(30)..start + Duration::hours(2)))
             .unwrap();
         assert_eq!(
             clamped,
@@ -332,7 +332,7 @@ mod tests {
 
         assert!(
             window
-                .clamp_to(&(start + Duration::hours(3)..start + Duration::hours(4)))
+                .clip_to(&(start + Duration::hours(3)..start + Duration::hours(4)))
                 .is_none()
         );
     }

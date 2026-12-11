@@ -71,7 +71,7 @@ pub enum IlluminationState {
 /// Implements [`IntervalRange`](crate::IntervalRange), so it can be passed
 /// directly to prediction and observation iterators, and
 /// [`TimeWindow`](crate::TimeWindow) for
-/// [`clamp_to`](crate::TimeWindow::clamp_to), which preserves the `state`.
+/// [`clip_to`](crate::TimeWindow::clip_to), which preserves the `state`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Illumination {
     /// Start of the window (inclusive).

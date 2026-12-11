@@ -49,7 +49,7 @@ Consequently the hand-maintained `sgp4_predict/__init__.pyi` holds **only** what
 
 `duration_seconds` is deprecated in favour of `duration`, so the macro emits it from a second arm and `Interval` — which never had it — simply omits the parameter. The `__repr__`s call the free `duration_seconds` function rather than the getter, which would raise the warning.
 
-`clamp_to` is deliberately absent: Rust's returns `Self` with the payload preserved, and none of the three detection windows has a Python constructor, so the binding could only hand back an `Interval` — a different contract under the same name.
+`clip_to` is deliberately absent: Rust's returns `Self` with the payload preserved, and none of the three detection windows has a Python constructor, so the binding could only hand back an `Interval` — a different contract under the same name.
 
 ## Tuning knobs
 

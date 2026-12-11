@@ -39,7 +39,7 @@ use crate::{
 /// Implements [`IntervalRange`](crate::IntervalRange), so it can be passed
 /// directly to prediction and observation iterators to cover a specific pass,
 /// and [`TimeWindow`](crate::TimeWindow) for
-/// [`clamp_to`](crate::TimeWindow::clamp_to).
+/// [`clip_to`](crate::TimeWindow::clip_to).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Transit {
     /// Acquisition of Signal: when the satellite rises above `min_elevation`.

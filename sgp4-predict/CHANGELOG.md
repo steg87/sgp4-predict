@@ -10,6 +10,10 @@ publishes it verbatim as the GitHub Release body — see `docs/RELEASING.md`.
 
 ## [Unreleased]
 
+### Changed
+
+- `TimeWindow::clamp_to` is renamed `TimeWindow::clip_to`. Rust 1.100 added an unstable std method named `clamp_to` that collides with it on the window types, which derive `Ord`; once stabilised it would shadow this one.
+
 ## [0.7.0] - 2026-11-12
 
 ### Added
