@@ -137,6 +137,16 @@ Do not fold the mask back into the `ThresholdStep` scan. `ThresholdStep` predict
 
 Known limit: an obstruction or gap narrower than `min_step` of track can be missed or absorbed; `min_step` is the knob.
 
+### Illumination (`illumination.rs`)
+
+**The shadow model is a `Predictor` setting, like `refinement`, not an opts field.** `illumination_state(t)` is one-shot and takes no opts, so a model in `IlluminationIterOpts` would leave it on the cylinder while the iterator used the cone, and the two would disagree. Opts say how to search, not what to compute.
+
+**The iterator partitions the interval under both models.** Penumbra breaks "the negative windows are the other state" for one event function, but the umbra lies inside the penumbra cone, so two nested functions still assign every instant: an outer partition on the shadow function (`(a + b) − c`, the Sun's and Earth's discs overlapping) gives sunlit versus shadowed, and each shadowed window is re-partitioned by the umbra function (`(b − a) − c`) into penumbra and eclipse. This is the masked-transit two-stage shape. A caller wanting one state filters. Do not turn sunlit into a positive window to emit states selectively: it would hit `max_window_duration`, and orbits near dawn-dusk are sunlit for weeks. Sunlit is the gap between shadows and is never capped.
+
+`Penumbra` was added to `IlluminationState` rather than renaming `Eclipse` to `Umbra`; `Eclipse` means "Sun fully hidden", which is the whole cylinder under the cylindrical model. The enum is deliberately not `#[non_exhaustive]`: an exhaustive match over states is the point. Antumbra needs the Sun's disc to look larger than Earth's, which no Earth orbit reaches.
+
+Known limit: an umbra shorter than `step` between two penumbra samples is missed, which only near-grazing geometry produces. Earth is a sphere of radius `WGS84_A`; oblateness moves edges by about a second.
+
 ### `IntervalRange` and `TimeWindow` traits (`time.rs`)
 
 Both `Range<DateTime<Utc>>` and `Transit` implement `IntervalRange`, so a `Transit` can be passed directly as an interval to `prediction_iter` or `observation_iter` to iterate over one pass.
@@ -258,5 +268,5 @@ This library operates in the LEO (Low Earth Orbit) domain. Meaningful review of 
 - **Coordinate frames**: TEME (True Equator Mean Equinox), ECEF (Earth-Centred Earth-Fixed), ENU (East-North-Up). Mistakes in frame conversions produce silently wrong results.
 - **Ground station geometry**: azimuth/elevation calculations, horizon masking, atmospheric refraction (not modelled here).
 - **Apsis timing**: apogee/perigee detection via radial velocity sign change is correct for near-circular LEO orbits; behaviour near highly elliptical orbits should be verified carefully.
-- **Illumination model**: a cylindrical shadow model is used — this is an approximation. It is adequate for most LEO scheduling use cases but will have error near the penumbra boundary.
+- **Illumination model**: `ShadowModel::Cylindrical` (the default) is a shadow cylinder of one Earth radius, which falls between the umbra and the penumbra and so puts each edge mid-penumbra. `ShadowModel::Conical` is the dual cone of a spherical Earth, adding about 10 s of penumbra per edge at LEO.
 - **TLE age**: SGP4 accuracy is sensitive to TLE age. `Predictor::tle_age()` exposes this; callers should warn or reject stale TLEs (typically > 3–7 days for LEO).

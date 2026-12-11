@@ -55,6 +55,7 @@ __all__ = [
     "Predictor",
     "Rectangle",
     "Refinement",
+    "ShadowModel",
     "StateVectorEcef",
     "StateVectorEnu",
     "StateVectorLvlh",

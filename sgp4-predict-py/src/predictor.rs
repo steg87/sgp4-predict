@@ -17,7 +17,7 @@ use crate::{
     tle::Tle,
     types::{
         AoiWindow, Apsis, ApsisEvent, Illumination, IlluminationState, MeanElementSet, Observation,
-        OsculatingElements, Pointing, Transit,
+        OsculatingElements, Pointing, ShadowModel, Transit,
     },
     vectors::StateVectorTeme,
 };
@@ -187,7 +187,7 @@ impl ArgLatIter {
 
 // ── IlluminationIter ───────────────────────────────────────────────────────────
 
-/// Lazy iterator yielding sunlit and eclipse windows within a time interval.
+/// Lazy iterator yielding sunlit, penumbra and eclipse windows within a time interval.
 #[gen_stub_pyclass]
 #[pyclass(module = "sgp4_predict._sgp4_predict")]
 #[derive(Debug)]
@@ -209,10 +209,7 @@ impl IlluminationIter {
             Some(Ok(ill)) => Ok(Some(Illumination {
                 start: ill.start,
                 end: ill.end,
-                state: match ill.state {
-                    sgp4_predict::IlluminationState::Sunlit => IlluminationState::Sunlit,
-                    sgp4_predict::IlluminationState::Eclipse => IlluminationState::Eclipse,
-                },
+                state: ill.state.into(),
             })),
             Some(Err(e)) => Err(to_py_err(e)),
         }
@@ -439,6 +436,14 @@ impl Predictor {
     fn with_refinement(&self, refinement: &Refinement) -> Self {
         Self {
             inner: self.inner.clone().with_refinement(refinement.inner),
+        }
+    }
+
+    /// Return a new `Predictor` with the given Earth shadow model, used by
+    /// `illumination_state` and `illumination_iter`.
+    fn with_shadow_model(&self, shadow_model: ShadowModel) -> Self {
+        Self {
+            inner: self.inner.clone().with_shadow_model(shadow_model.into()),
         }
     }
 
@@ -903,14 +908,12 @@ impl Predictor {
             .map_err(to_py_err)
     }
 
-    /// Determine whether the satellite is sunlit or in eclipse at time `t`.
+    /// Determine whether the satellite is sunlit, in penumbra or in eclipse
+    /// at time `t`, under this predictor's `ShadowModel`.
     fn illumination_state(&self, t: DateTime<Utc>) -> PyResult<IlluminationState> {
         self.inner
             .illumination_state(t)
-            .map(|s| match s {
-                sgp4_predict::IlluminationState::Sunlit => IlluminationState::Sunlit,
-                sgp4_predict::IlluminationState::Eclipse => IlluminationState::Eclipse,
-            })
+            .map(Into::into)
             .map_err(to_py_err)
     }
 

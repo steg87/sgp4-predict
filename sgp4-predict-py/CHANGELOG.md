@@ -14,6 +14,7 @@ publishes it verbatim as the GitHub Release body — see `docs/RELEASING.md`.
 ### Added
 
 - `HorizonMask`, a ground station's azimuth-dependent minimum elevation, and a keyword-only `horizon_mask` argument on `Predictor.transits_iter` and `detect_transit`. A pass blocked part-way through is reported as separate transits.
+- `ShadowModel` and `Predictor.with_shadow_model`. `ShadowModel.Conical` reports `IlluminationState.Penumbra` windows between sunlit and eclipse; `ShadowModel.Cylindrical` stays the default.
 
 ## [0.7.0] - 2026-11-12
 

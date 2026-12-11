@@ -271,6 +271,7 @@ where
         let window = item.context("illumination detection error")?;
         let state = match window.state {
             IlluminationState::Sunlit => "Sunlit",
+            IlluminationState::Penumbra => "Penumbra",
             IlluminationState::Eclipse => "Eclipse",
         };
         out.write_row(&[

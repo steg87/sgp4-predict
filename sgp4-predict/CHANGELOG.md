@@ -13,9 +13,11 @@ publishes it verbatim as the GitHub Release body — see `docs/RELEASING.md`.
 ### Added
 
 - `HorizonMask`, an azimuth-dependent minimum elevation built with `HorizonMask::new` from any iterator of `(azimuth, elevation)` points, in any azimuth range spanning at most 360°, and raised with `HorizonMask::with_floor`. Pass `&mask` as the `min_elevation` of `transits_iter` or `detect_transit`; a pass masked part-way through is reported as separate transits. Two points at the same azimuth make a vertical edge. `Error::InvalidHorizonMask` reports a bad one.
+- `ShadowModel::Conical`, a dual-cone Earth shadow that reports penumbra. Select it with `Predictor::with_shadow_model`, which `illumination_state` and the illumination iterators both read; `ShadowModel::Cylindrical` stays the default.
 
 ### Changed
 
+- **Breaking:** `IlluminationState` has a new `Penumbra` variant, so an exhaustive `match` on it needs an arm. Only `ShadowModel::Conical` produces it.
 - **Breaking:** the `min_elevation` parameter of `transits_iter`, `transits_iter_with_opts`, `detect_transit` and `detect_transit_with_opts` takes `impl Into<HorizonMask>`, and `TransitIter::new` takes a `HorizonMask` instead of radians. `Degrees` and `Radians` arguments compile unchanged.
 - `TimeWindow::clamp_to` is renamed `TimeWindow::clip_to`. Rust 1.100 added an unstable std method named `clamp_to` that collides with it on the window types, which derive `Ord`; once stabilised it would shadow this one.
 

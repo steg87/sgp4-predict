@@ -3,8 +3,9 @@ mod common;
 use chrono::{DateTime, Duration, Utc};
 use sgp4_predict::{
     DateTimeIter, Degrees, FallibleIter, GeodeticPoint, IlluminationState, IntervalRange,
-    Observation, Predictor, Transit,
+    Observation, Predictor, ShadowModel, Transit,
 };
+use std::collections::BTreeMap;
 
 /// Propagate the satellite state in TEME and ECEF frames for the next day, sampled every 15 minutes.
 #[test]
@@ -244,6 +245,32 @@ fn sunlight_windows() {
             humantime::format_duration(std::time::Duration::from_secs(
                 window.duration().num_seconds() as u64
             )),
+        );
+    }
+}
+
+/// Total the time spent sunlit, in penumbra and in eclipse over the next 3 days, under the conical
+/// shadow model, e.g. for a power budget.
+#[test]
+fn illumination_budget() {
+    let tle = common::create_tle();
+    let p = Predictor::new(&tle)
+        .unwrap()
+        .with_shadow_model(ShadowModel::Conical);
+
+    let start = p.epoch();
+    let end = start + Duration::days(3);
+
+    let mut totals: BTreeMap<IlluminationState, Duration> = BTreeMap::new();
+    for window in p.illumination_iter(start..end).skip_errors() {
+        *totals.entry(window.state).or_default() += window.duration();
+    }
+
+    println!("state,duration");
+    for (state, total) in totals {
+        println!(
+            "{state:?},{}",
+            humantime::format_duration(std::time::Duration::from_secs(total.num_seconds() as u64)),
         );
     }
 }

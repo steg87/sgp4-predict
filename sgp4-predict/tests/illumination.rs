@@ -1,7 +1,9 @@
 mod common;
 
 use chrono::Duration;
-use sgp4_predict::{IlluminationIterOpts, IlluminationState, Predictor, Refinement};
+use sgp4_predict::{
+    Illumination, IlluminationIterOpts, IlluminationState, Predictor, Refinement, ShadowModel,
+};
 
 // Sentinel-2C orbital period is ~100 min.  Two orbits gives enough windows to
 // exercise both sunlit and eclipse states and several full boundary crossings.
@@ -164,6 +166,103 @@ fn test_illumination_eclipse_duration_plausible() {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Conical model
+// ---------------------------------------------------------------------------
+
+fn windows(p: &Predictor) -> Vec<Illumination> {
+    let (start, end) = interval();
+    p.illumination_iter(start..end)
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap()
+}
+
+fn conical() -> Predictor {
+    predictor().with_shadow_model(ShadowModel::Conical)
+}
+
+/// Under the conical model the windows still tile the interval, run
+/// Sunlit → Penumbra → Eclipse → Penumbra → Sunlit, and agree with
+/// `illumination_state` at each midpoint.
+#[test]
+fn test_conical_partition() {
+    use IlluminationState::{Eclipse, Penumbra, Sunlit};
+    let p = conical();
+    let (start, end) = interval();
+    let windows = windows(&p);
+
+    assert_eq!(windows.first().unwrap().start, start);
+    assert_eq!(windows.last().unwrap().end, end);
+    for pair in windows.windows(2) {
+        assert_eq!(pair[0].end, pair[1].start, "gap or overlap: {pair:?}");
+        assert!(
+            matches!(
+                (pair[0].state, pair[1].state),
+                (Sunlit, Penumbra) | (Penumbra, Eclipse) | (Eclipse, Penumbra) | (Penumbra, Sunlit)
+            ),
+            "impossible transition: {pair:?}"
+        );
+    }
+    for w in &windows {
+        let mid = w.start + (w.end - w.start) / 2;
+        assert_eq!(p.illumination_state(mid).unwrap(), w.state, "{w:?}");
+    }
+}
+
+/// Interior penumbra windows last seconds, not minutes, at LEO.
+#[test]
+fn test_conical_penumbra_duration_plausible() {
+    let windows = windows(&conical());
+    let interior = &windows[1..windows.len() - 1];
+    let penumbrae: Vec<_> = interior
+        .iter()
+        .filter(|w| w.state == IlluminationState::Penumbra)
+        .collect();
+    assert!(!penumbrae.is_empty(), "no interior penumbra: {windows:?}");
+    for w in penumbrae {
+        let secs = (w.end - w.start).as_seconds_f64();
+        assert!((3.0..=30.0).contains(&secs), "penumbra {secs}s: {w:?}");
+    }
+}
+
+/// The shadow cylinder lies between the umbra and the penumbra cone, so
+/// every conical eclipse sits inside a cylindrical one, and every cylindrical
+/// eclipse inside a conical shadow (penumbra and eclipse together).
+#[test]
+fn test_conical_nests_around_cylindrical() {
+    let cylindrical = windows(&predictor());
+    let conical = windows(&conical());
+    let eclipses = |ws: &[Illumination]| -> Vec<Illumination> {
+        ws.iter()
+            .filter(|w| w.state == IlluminationState::Eclipse)
+            .copied()
+            .collect()
+    };
+    let covered_by = |inner: &Illumination, outer: &[Illumination]| {
+        outer
+            .iter()
+            .any(|o| o.start <= inner.start && inner.end <= o.end)
+    };
+
+    for umbra in eclipses(&conical) {
+        assert!(covered_by(&umbra, &cylindrical), "{umbra:?}");
+    }
+    // A conical shadow is a run of non-sunlit windows; merge them.
+    let mut shadows: Vec<Illumination> = Vec::new();
+    for w in conical
+        .iter()
+        .filter(|w| w.state != IlluminationState::Sunlit)
+    {
+        match shadows.last_mut() {
+            Some(last) if last.end == w.start => last.end = w.end,
+            _ => shadows.push(*w),
+        }
+    }
+    for eclipse in eclipses(&cylindrical) {
+        assert!(covered_by(&eclipse, &shadows), "{eclipse:?}");
+    }
+}
+
 #[test]
 fn test_illumination_opts_zero_step_does_not_hang() {
     // A zero (or negative) step never advances the coarse scan or boundary
@@ -219,6 +318,7 @@ fn test_illumination_to_csv() {
         let illumination = illumination.unwrap();
         let event_str = match illumination.state {
             IlluminationState::Sunlit => "sunlit",
+            IlluminationState::Penumbra => "penumbra",
             IlluminationState::Eclipse => "eclipse",
         };
         let duration = illumination.end - illumination.start;

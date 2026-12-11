@@ -19,6 +19,7 @@ from sgp4_predict import (
     IntervalRange,
     Predictor,
     Refinement,
+    ShadowModel,
     Tle,
 )
 
@@ -334,6 +335,14 @@ def test_illumination_iter_contiguous():
     windows = list(p.illumination_iter(Interval(START, START + timedelta(hours=3))))
     for i in range(len(windows) - 1):
         assert windows[i].end == windows[i + 1].start
+
+
+def test_illumination_conical_reports_penumbra():
+    p = make_predictor().with_shadow_model(ShadowModel.Conical)
+    windows = list(p.illumination_iter(Interval(START, START + timedelta(hours=3))))
+    penumbra = next(w for w in windows if w.state == IlluminationState.Penumbra)
+    mid = penumbra.start + (penumbra.end - penumbra.start) / 2
+    assert p.illumination_state(mid) == IlluminationState.Penumbra
 
 
 # ── detect_transit ────────────────────────────────────────────────────────────

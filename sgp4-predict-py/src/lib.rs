@@ -21,7 +21,7 @@ use predictor::{
 use tle::Tle;
 use types::{
     AoiWindow, Apsis, ApsisEvent, Illumination, IlluminationState, Interval, MeanElementSet,
-    Observation, OsculatingElements, Pointing, Transit,
+    Observation, OsculatingElements, Pointing, ShadowModel, Transit,
 };
 use vectors::{PyVec3, StateVectorEcef, StateVectorEnu, StateVectorLvlh, StateVectorTeme};
 
@@ -53,6 +53,7 @@ fn _sgp4_predict(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<OsculatingElements>()?;
     m.add_class::<MeanElementSet>()?;
     m.add_class::<IlluminationState>()?;
+    m.add_class::<ShadowModel>()?;
     m.add_class::<Illumination>()?;
     m.add_class::<FillRule>()?;
     m.add_class::<Polygon>()?;

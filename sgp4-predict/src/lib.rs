@@ -168,7 +168,9 @@ pub use crate::{
     detect::Error as DetectError,
     fallible::{FallibleIter, OnError, Tolerate},
     frames::{EcefState, EnuState, GeodeticPoint, LatLon, LvlhDirection, LvlhState, TemeState},
-    illumination::{Illumination, IlluminationIter, IlluminationIterOpts, IlluminationState},
+    illumination::{
+        Illumination, IlluminationIter, IlluminationIterOpts, IlluminationState, ShadowModel,
+    },
     observe::{Observation, ObservationIter, Pointing},
     orbital_elements::{KeplerianElements, MeanElements},
     predict::{GroundTrackIter, PredictionIter},
@@ -211,6 +213,7 @@ pub struct Predictor {
     elements: Elements,
     constants: Constants,
     refinement: Refinement,
+    shadow_model: ShadowModel,
 }
 
 /// Parse a 2- or 3-line element set directly.
@@ -261,6 +264,7 @@ impl Predictor {
             elements,
             constants,
             refinement: Refinement::default(),
+            shadow_model: ShadowModel::default(),
         };
         tracing::debug!(
             satellite = %predictor.elements.object_name.as_deref().unwrap_or(
