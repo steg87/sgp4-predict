@@ -222,6 +222,53 @@ fn ground_station_passes() {
     }
 }
 
+/// Calculate ground station passes over the next 3 days for a station whose horizon is blocked by
+/// hills to the east. A pass that dips behind the hills is reported as two transits.
+#[test]
+fn masked_ground_station_passes() {
+    use sgp4_predict::HorizonMask;
+
+    let tle = common::create_tle();
+    let p = Predictor::new(&tle).unwrap();
+    let gs = GeodeticPoint {
+        latitude: Degrees(55.8642),
+        longitude: Degrees(-4.2518),
+        altitude: 40.0,
+    };
+
+    // (azimuth, elevation) in degrees, linear between points and wrapping past north. Raised to
+    // a 5° floor so the open sky elsewhere still needs 5° of elevation.
+    let mask = HorizonMask::new([
+        (Degrees(0.0), Degrees(0.0)),
+        (Degrees(60.0), Degrees(0.0)),
+        (Degrees(90.0), Degrees(20.0)),
+        (Degrees(120.0), Degrees(0.0)),
+    ])
+    .unwrap()
+    .with_floor(Degrees(5.0));
+
+    let start = p.epoch();
+    let end = start + Duration::days(3);
+
+    println!("start,end,aos_azimuth_deg,los_azimuth_deg,duration");
+    for t in p.transits_iter(gs, start..end, &mask).skip_errors() {
+        let aos = p
+            .observe_at(t.start(), gs)
+            .expect("failed to calculate aos");
+        let los = p.observe_at(t.end(), gs).expect("failed to calculate los");
+        println!(
+            "{},{},{:.2},{:.2},{}",
+            t.start().format("%Y-%m-%d %H:%M:%S"),
+            t.end().format("%Y-%m-%d %H:%M:%S"),
+            aos.azimuth.to_degrees(),
+            los.azimuth.to_degrees(),
+            humantime::format_duration(std::time::Duration::from_secs(
+                t.duration().num_seconds() as u64
+            )),
+        );
+    }
+}
+
 /// Calculate all sunlit windows for the satellite over the next 3 days.
 #[test]
 fn sunlight_windows() {
@@ -402,5 +449,56 @@ fn apsides() {
             },
             apsis.altitude / 1000.0,
         );
+    }
+}
+
+/// Compare the published mean elements with the osculating elements at the epoch and a day later.
+/// The two differ by J2 periodics, about 10 km in semi-major axis, so they are not interchangeable.
+#[test]
+fn orbit_summary() {
+    let tle = common::create_tle();
+    let p = Predictor::new(&tle).unwrap();
+
+    let mean = p.mean_elements();
+    println!(
+        "mean @ {}: inclination {:.4}, eccentricity {:.6}, period {}, bstar {:e}",
+        mean.epoch.format("%Y-%m-%d %H:%M:%S"),
+        mean.inclination.to_degrees(),
+        mean.eccentricity,
+        humantime::format_duration(std::time::Duration::from_secs(
+            mean.period.num_seconds() as u64
+        )),
+        mean.bstar,
+    );
+
+    println!("time,semi_major_axis_km,eccentricity,perigee_alt_km,apogee_alt_km");
+    for t in [p.epoch(), p.epoch() + Duration::days(1)] {
+        let osc = p.osculating_elements(t).expect("propagation error");
+        println!(
+            "{},{:.3},{:.6},{:.3},{:.3}",
+            t.format("%Y-%m-%d %H:%M:%S"),
+            osc.semi_major_axis / 1000.0,
+            osc.eccentricity,
+            osc.perigee_altitude / 1000.0,
+            osc.apogee_altitude / 1000.0,
+        );
+    }
+}
+
+/// List the ascending-node crossings over the next day, with the longitude at which each one
+/// crosses the equator. Argument of latitude 0° is the ascending node; 180° would give the
+/// descending node.
+#[test]
+fn ascending_nodes() {
+    let tle = common::create_tle();
+    let p = Predictor::new(&tle).unwrap();
+
+    let start = p.epoch();
+    let end = start + Duration::days(1);
+
+    println!("time,longitude_deg");
+    for t in p.arg_lat_iter(start..end, Degrees(0.0)).skip_errors() {
+        let point = p.sub_point(t).expect("propagation error");
+        println!("{},{:.4}", t.format("%Y-%m-%d %H:%M:%S"), point.longitude);
     }
 }
