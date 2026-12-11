@@ -20,7 +20,7 @@ make lint-check  # what CI runs: ruff check + ruff format --check, no fixing
 To regenerate stubs after Rust API changes, run from the **repo root**:
 
 ```bash
-PYO3_PYTHON=sgp4-predict-py/.venv/bin/python \
+PYO3_PYTHON=$PWD/sgp4-predict-py/.venv/bin/python \
   cargo run --manifest-path sgp4-predict-py/Cargo.toml --bin stub-gen
 ```
 

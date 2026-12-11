@@ -1,6 +1,6 @@
 use chrono::{DateTime, Utc};
 use clap::{Parser, Subcommand, ValueEnum};
-use sgp4_predict::Coverage;
+use sgp4_predict::{Coverage, ShadowModel};
 use std::{path::PathBuf, time::Duration};
 
 #[derive(Debug, Clone, Parser)]
@@ -234,6 +234,24 @@ impl From<CoverageArg> for Coverage {
         match c {
             CoverageArg::Any => Self::Any,
             CoverageArg::Full => Self::Full,
+        }
+    }
+}
+
+/// The Earth shadow model used for illumination.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, ValueEnum)]
+pub enum ShadowModelArg {
+    /// A cylinder of one Earth radius along the anti-Sun axis
+    Cylindrical,
+    /// The umbra and penumbra cones cast by the Sun's disc
+    Conical,
+}
+
+impl From<ShadowModelArg> for ShadowModel {
+    fn from(m: ShadowModelArg) -> Self {
+        match m {
+            ShadowModelArg::Cylindrical => Self::Cylindrical,
+            ShadowModelArg::Conical => Self::Conical,
         }
     }
 }
@@ -504,6 +522,10 @@ does define. Add one with `sgp4-predict aoi add`.";
 pub struct IlluminationArgs {
     #[command(flatten)]
     pub common: CommonArgs,
+
+    /// Earth shadow model; conical also reports penumbra
+    #[arg(long, value_enum, default_value_t = ShadowModelArg::Cylindrical)]
+    pub shadow_model: ShadowModelArg,
 
     #[command(flatten)]
     pub tuning: IlluminationTuningArgs,

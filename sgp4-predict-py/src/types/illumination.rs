@@ -16,8 +16,54 @@ use pyo3_stub_gen::derive::{gen_stub_pyclass, gen_stub_pyclass_enum};
 pub enum IlluminationState {
     /// The satellite is illuminated by the Sun.
     Sunlit,
-    /// The satellite is in Earth's shadow (cylindrical umbra model).
+    /// The Sun is partly hidden by Earth. Only `ShadowModel.Conical`
+    /// reports it.
+    Penumbra,
+    /// The Sun is fully hidden by Earth: the umbra under
+    /// `ShadowModel.Conical`, the shadow cylinder under
+    /// `ShadowModel.Cylindrical`.
     Eclipse,
+}
+
+impl From<sgp4_predict::IlluminationState> for IlluminationState {
+    fn from(state: sgp4_predict::IlluminationState) -> Self {
+        match state {
+            sgp4_predict::IlluminationState::Sunlit => Self::Sunlit,
+            sgp4_predict::IlluminationState::Penumbra => Self::Penumbra,
+            sgp4_predict::IlluminationState::Eclipse => Self::Eclipse,
+        }
+    }
+}
+
+/// The Earth shadow model used for illumination. Set it with
+/// `Predictor.with_shadow_model`; the default is `Cylindrical`.
+#[gen_stub_pyclass_enum]
+#[pyclass(
+    eq,
+    eq_int,
+    hash,
+    frozen,
+    from_py_object,
+    module = "sgp4_predict._sgp4_predict"
+)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum ShadowModel {
+    /// Earth's shadow is a cylinder of one Earth radius along the anti-Sun
+    /// axis. Never reports `IlluminationState.Penumbra`.
+    Cylindrical,
+    /// Earth's shadow is the dual cone cast by the Sun's disc: an umbra,
+    /// where the Sun is fully hidden, inside a penumbra, where it is
+    /// partly hidden.
+    Conical,
+}
+
+impl From<ShadowModel> for sgp4_predict::ShadowModel {
+    fn from(model: ShadowModel) -> Self {
+        match model {
+            ShadowModel::Cylindrical => Self::Cylindrical,
+            ShadowModel::Conical => Self::Conical,
+        }
+    }
 }
 
 /// A contiguous window of constant illumination state.
@@ -36,7 +82,7 @@ crate::types::window::window_pymethods! {
     end: "End of the illumination window (UTC).",
     duration_seconds: "Duration of the window in seconds.",
 
-    /// Illumination state (Sunlit or Eclipse).
+    /// Illumination state (Sunlit, Penumbra or Eclipse).
     #[getter]
     fn state(&self) -> IlluminationState {
         self.state

@@ -10,7 +10,7 @@ mod window;
 pub use aoi::AoiWindow;
 pub use apsis::{Apsis, ApsisEvent};
 pub use elements::{MeanElementSet, OsculatingElements};
-pub use illumination::{Illumination, IlluminationState};
+pub use illumination::{Illumination, IlluminationState, ShadowModel};
 pub use observation::Observation;
 pub use pointing::Pointing;
 pub use transit::Transit;

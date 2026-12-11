@@ -37,6 +37,7 @@ __all__ = [
     "Predictor",
     "Rectangle",
     "Refinement",
+    "ShadowModel",
     "StateVectorEcef",
     "StateVectorEnu",
     "StateVectorLvlh",
@@ -421,7 +422,7 @@ class Illumination:
     @property
     def state(self) -> IlluminationState:
         r"""
-        Illumination state (Sunlit or Eclipse).
+        Illumination state (Sunlit, Penumbra or Eclipse).
         """
     def __eq__(self, other: builtins.object, /) -> builtins.bool: ...
     def __hash__(self) -> builtins.int: ...
@@ -434,7 +435,7 @@ class Illumination:
 @typing.final
 class IlluminationIter:
     r"""
-    Lazy iterator yielding sunlit and eclipse windows within a time interval.
+    Lazy iterator yielding sunlit, penumbra and eclipse windows within a time interval.
     """
     def __iter__(self) -> IlluminationIter: ...
     def __next__(self) -> Illumination: ...
@@ -787,6 +788,11 @@ class Predictor:
         r"""
         Return a new `Predictor` with the given root-finder configuration.
         """
+    def with_shadow_model(self, shadow_model: ShadowModel) -> Predictor:
+        r"""
+        Return a new `Predictor` with the given Earth shadow model, used by
+        `illumination_state` and `illumination_iter`.
+        """
     def propagate(self, t: datetime.datetime) -> StateVectorTeme:
         r"""
         Propagate the TLE to the given UTC time.
@@ -977,7 +983,8 @@ class Predictor:
         """
     def illumination_state(self, t: datetime.datetime) -> IlluminationState:
         r"""
-        Determine whether the satellite is sunlit or in eclipse at time `t`.
+        Determine whether the satellite is sunlit, in penumbra or in eclipse
+        at time `t`, under this predictor's `ShadowModel`.
         """
     def tle_age_seconds(self, now: datetime.datetime) -> builtins.float:
         r"""
@@ -1319,8 +1326,33 @@ class IlluminationState(enum.Enum):
     r"""
     The satellite is illuminated by the Sun.
     """
+    Penumbra = ...
+    r"""
+    The Sun is partly hidden by Earth. Only `ShadowModel.Conical`
+    reports it.
+    """
     Eclipse = ...
     r"""
-    The satellite is in Earth's shadow (cylindrical umbra model).
+    The Sun is fully hidden by Earth: the umbra under
+    `ShadowModel.Conical`, the shadow cylinder under
+    `ShadowModel.Cylindrical`.
+    """
+
+@typing.final
+class ShadowModel(enum.Enum):
+    r"""
+    The Earth shadow model used for illumination. Set it with
+    `Predictor.with_shadow_model`; the default is `Cylindrical`.
+    """
+    Cylindrical = ...
+    r"""
+    Earth's shadow is a cylinder of one Earth radius along the anti-Sun
+    axis. Never reports `IlluminationState.Penumbra`.
+    """
+    Conical = ...
+    r"""
+    Earth's shadow is the dual cone cast by the Sun's disc: an umbra,
+    where the Sun is fully hidden, inside a penumbra, where it is
+    partly hidden.
     """
 
