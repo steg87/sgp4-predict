@@ -18,7 +18,7 @@ publishes it verbatim as the GitHub Release body — see `docs/RELEASING.md`.
 
 ### Changed
 
-- **Breaking:** `IlluminationState` has a new `Penumbra` member, so a type-checked exhaustive `match` on it needs a case. `Sunlit` and `Eclipse` keep their integer values.
+- **Breaking:** `IlluminationState` has a new `Penumbra` member, between `Sunlit` and `Eclipse`, so `int(IlluminationState.Eclipse)` is now 2 and a type-checked exhaustive `match` needs a case.
 
 ## [0.7.0] - 2026-11-12
 

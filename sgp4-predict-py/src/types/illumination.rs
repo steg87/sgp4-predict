@@ -13,18 +13,16 @@ use pyo3_stub_gen::derive::{gen_stub_pyclass, gen_stub_pyclass_enum};
     module = "sgp4_predict._sgp4_predict"
 )]
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-// `eq_int` exposes the discriminants, so a new variant goes last to keep the
-// existing integer values.
 pub enum IlluminationState {
     /// The satellite is illuminated by the Sun.
     Sunlit,
+    /// The Sun is partly hidden by Earth. Only `ShadowModel.Conical`
+    /// reports it.
+    Penumbra,
     /// The Sun is fully hidden by Earth: the umbra under
     /// `ShadowModel.Conical`, the shadow cylinder under
     /// `ShadowModel.Cylindrical`.
     Eclipse,
-    /// The Sun is partly hidden by Earth. Only `ShadowModel.Conical`
-    /// reports it.
-    Penumbra,
 }
 
 impl From<sgp4_predict::IlluminationState> for IlluminationState {

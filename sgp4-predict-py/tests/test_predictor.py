@@ -337,11 +337,6 @@ def test_illumination_iter_contiguous():
         assert windows[i].end == windows[i + 1].start
 
 
-def test_illumination_state_integer_values_are_stable():
-    assert int(IlluminationState.Sunlit) == 0
-    assert int(IlluminationState.Eclipse) == 1
-
-
 def test_illumination_conical_reports_penumbra():
     p = make_predictor().with_shadow_model(ShadowModel.Conical)
     windows = list(p.illumination_iter(Interval(START, START + timedelta(hours=3))))
