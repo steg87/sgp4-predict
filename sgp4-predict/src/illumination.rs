@@ -153,9 +153,9 @@ impl EventFunction for ShadowFunction {
 ///
 /// Scans with a fixed step (60 seconds by default) and refines
 /// shadow-boundary crossings to millisecond accuracy. Under
-/// [`ShadowModel::Conical`] each shadow is re-scanned over its own span to
-/// split it into penumbra and eclipse; a shadow that never reaches the
-/// umbra is one penumbra window.
+/// [`ShadowModel::Conical`] each shadow is re-scanned over its own span, at
+/// the finer of `step` and `walk_step`, to split it into penumbra and
+/// eclipse; a shadow that never reaches the umbra is one penumbra window.
 ///
 /// Windows that extend beyond the search interval are clamped to its boundaries:
 /// the first window always starts at `interval.start` and the last always ends at
@@ -246,14 +246,19 @@ impl IlluminationIter {
                 )));
             }
             // The umbra lies inside the penumbra cone, so a shadow window
-            // partitioned by the umbra function is penumbra | eclipse.
-            // ponytail: an umbra shorter than `step` between two penumbra
+            // partitioned by the umbra function is penumbra | eclipse. A
+            // shadow is short, so it is scanned at the finer of the two steps.
+            // ponytail: an umbra shorter than that step between two penumbra
             // samples is missed; only near-grazing geometry has one.
+            let opts = IlluminationIterOpts {
+                step: self.opts.step.min(self.opts.walk_step),
+                ..self.opts
+            };
             self.umbra = Some(partition(
                 &self.predictor,
                 Region::Umbra,
                 w.start..w.end,
-                self.opts,
+                opts,
                 self.refinement,
             ));
         }

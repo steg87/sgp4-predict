@@ -145,7 +145,7 @@ Known limit: an obstruction or gap narrower than `min_step` of track can be miss
 
 `Penumbra` was added to `IlluminationState` rather than renaming `Eclipse` to `Umbra`; `Eclipse` means "Sun fully hidden", which is the whole cylinder under the cylindrical model. The enum is deliberately not `#[non_exhaustive]`: an exhaustive match over states is the point. Antumbra needs the Sun's disc to look larger than Earth's, which no Earth orbit reaches.
 
-Known limit: an umbra shorter than `step` between two penumbra samples is missed, which only near-grazing geometry produces. Earth is a sphere of radius `WGS84_A`; oblateness moves edges by about a second.
+The re-scan steps at `min(step, walk_step)`: a shadow lasts minutes, so the finer step is cheap. Known limits: a whole shadow shorter than `step` is missed by the outer scan, and an umbra shorter than the re-scan step between two penumbra samples is missed, which only near-grazing geometry produces. Earth is a sphere of radius `WGS84_A`; oblateness moves edges by about a second.
 
 ### `IntervalRange` and `TimeWindow` traits (`time.rs`)
 
