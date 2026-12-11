@@ -51,6 +51,12 @@ def test_ground_station_round_trip():
     assert gs.altitude == 10.0
 
 
+def test_sun_elevation_deg():
+    # Greenwich at noon on the June solstice: 90 - 51.48 + 23.44.
+    t = datetime(2024, 6, 21, 12, tzinfo=timezone.utc)
+    assert abs(GeodeticPoint(51.48, 0.0, 0.0).sun_elevation_deg(t) - 61.96) < 0.1
+
+
 # ── Predictor construction ─────────────────────────────────────────────────────
 
 

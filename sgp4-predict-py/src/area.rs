@@ -1,3 +1,4 @@
+use chrono::{DateTime, Utc};
 use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
 use pyo3_stub_gen::derive::{gen_stub_pyclass, gen_stub_pyclass_enum, gen_stub_pymethods};
@@ -95,6 +96,16 @@ impl GeodeticPoint {
     #[getter]
     fn altitude(&self) -> f64 {
         self.inner.altitude
+    }
+
+    /// Elevation of the Sun's centre above this point's horizon at `t`, in
+    /// degrees: positive by day, negative by night.
+    ///
+    /// Geometric, with no atmospheric refraction. Conventional sunrise is at
+    /// -0.833 degrees and civil twilight ends at -6. For the ground beneath the
+    /// satellite, ask its sub-point: `predictor.sub_point(t).sun_elevation_deg(t)`.
+    fn sun_elevation_deg(&self, t: DateTime<Utc>) -> f64 {
+        self.inner.sun_elevation(t).degrees()
     }
 
     fn __repr__(&self) -> String {
