@@ -447,7 +447,7 @@ impl Predictor {
     /// Calculate all of the transits visible to the observer.
     ///
     /// `min_elevation` is the minimum elevation above the horizon — pass a
-    /// [`Degrees`](crate::Degrees) or [`Radians`] value directly, or a
+    /// [`Degrees`] or [`Radians`] value directly, or a
     /// [`HorizonMask`] (`&mask`) for one that varies with azimuth.
     ///
     /// Returns an iterator over transits.
@@ -490,7 +490,7 @@ impl Predictor {
     /// Detect whether a transit is in progress at time `t`.
     ///
     /// `min_elevation` is the minimum elevation above the horizon — pass a
-    /// [`Degrees`](crate::Degrees) or [`Radians`] value directly, or a
+    /// [`Degrees`] or [`Radians`] value directly, or a
     /// [`HorizonMask`] (`&mask`) for one that varies with azimuth.
     ///
     /// If the satellite is below `min_elevation` at `t`, returns
@@ -500,7 +500,7 @@ impl Predictor {
     /// ([`Refinement`]) to millisecond accuracy — see `detect_window`, the
     /// primitive this is a thin wrapper over.
     ///
-    /// Returns [`Error::Detect`](crate::Error::Detect) if the transit is
+    /// Returns [`Error::Detect`] if the transit is
     /// longer than [`TransitIterOpts::default`]'s `max_transit_duration`.
     pub fn detect_transit(
         &self,
