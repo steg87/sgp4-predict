@@ -13,7 +13,7 @@ publishes it verbatim as the GitHub Release body — see `docs/RELEASING.md`.
 
 ### Added
 
-- An optional `horizon_mask` on each ground station in the config file. `transits` reports only time spent above it, and `--output-args` records it as `horizon-mask`.
+- An optional `horizon_mask` on each ground station in the config file. `transits` reports only time spent above it, `--output-args` records it as `horizon-mask`, and `gs add --force` keeps it.
 
 ## [0.7.0] - 2026-11-12
 

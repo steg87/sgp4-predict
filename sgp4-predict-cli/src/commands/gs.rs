@@ -50,11 +50,17 @@ fn add(mut config: Config, path: &Path, args: GsAddArgs) -> anyhow::Result<()> {
     // Reject a bad location before it reaches the file, not on next lookup.
     location.validate()?;
 
+    // Nothing prompts for a mask, so a replaced station keeps its hand-edited one.
+    let horizon_mask = config
+        .groundstations
+        .remove(&id)
+        .map(|old| old.horizon_mask)
+        .unwrap_or_default();
     config.groundstations.insert(
         id.clone(),
         GroundStation {
             location,
-            horizon_mask: Vec::new(),
+            horizon_mask,
         },
     );
     config.save(path)?;
