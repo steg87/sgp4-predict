@@ -1326,16 +1326,16 @@ class IlluminationState(enum.Enum):
     r"""
     The satellite is illuminated by the Sun.
     """
-    Penumbra = ...
-    r"""
-    The Sun is partly hidden by Earth. Only `ShadowModel.Conical`
-    reports it.
-    """
     Eclipse = ...
     r"""
     The Sun is fully hidden by Earth: the umbra under
     `ShadowModel.Conical`, the shadow cylinder under
     `ShadowModel.Cylindrical`.
+    """
+    Penumbra = ...
+    r"""
+    The Sun is partly hidden by Earth. Only `ShadowModel.Conical`
+    reports it.
     """
 
 @typing.final

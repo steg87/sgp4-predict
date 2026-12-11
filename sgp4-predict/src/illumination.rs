@@ -248,8 +248,6 @@ impl IlluminationIter {
             // The umbra lies inside the penumbra cone, so a shadow window
             // partitioned by the umbra function is penumbra | eclipse. A
             // shadow is short, so it is scanned at the finer of the two steps.
-            // ponytail: an umbra shorter than that step between two penumbra
-            // samples is missed; only near-grazing geometry has one.
             let opts = IlluminationIterOpts {
                 step: self.opts.step.min(self.opts.walk_step),
                 ..self.opts
@@ -364,9 +362,7 @@ const R_SUN: f64 = 6.957e8;
 /// has `b`, and their centres are `c` apart. The discs overlap (penumbra or
 /// umbra) when `c < a + b`, and Earth covers the Sun (umbra) when
 /// `c < b − a`. An annular antumbra (`c < a − b`) needs `a > b`, which no
-/// Earth orbit reaches.
-// ponytail: spherical Earth of radius WGS84_A; oblateness moves the edges
-// by about a second. An ellipsoidal limb is the upgrade.
+/// Earth orbit reaches. Earth is a sphere of radius `WGS84_A`.
 fn conical_fns(p: [f64; 3], t: DateTime<Utc>) -> (f64, f64) {
     let sun = frames::sun_position_eci(t);
     let to_sun = [sun[0] - p[0], sun[1] - p[1], sun[2] - p[2]];
@@ -508,10 +504,10 @@ mod tests {
     #[test]
     fn test_conical_regions() {
         let t = Utc.with_ymd_and_hms(2024, 6, 21, 12, 0, 0).unwrap();
-        // 1000 km behind Earth the penumbra cone has widened by ~4.7 km past
-        // one Earth radius and the umbra has narrowed by ~4.6 km.
+        // 1000 km behind Earth's centre the penumbra cone has widened by
+        // ~4.7 km past one Earth radius and the umbra has narrowed by ~4.6 km.
         let cases = [
-            ("on axis", behind_earth(t, 1.0e6, 0.0), true, true),
+            ("on axis", behind_earth(t, WGS84_A + 7.0e5, 0.0), true, true),
             (
                 "umbra edge",
                 behind_earth(t, 1.0e6, WGS84_A - 1.0e4),
