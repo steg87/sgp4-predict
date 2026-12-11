@@ -169,13 +169,17 @@ struct Segment {
 #[derive(Debug, Clone, PartialEq)]
 pub struct HorizonMask {
     floor: f64,
+    /// The highest point; at or below `floor`, the mask is flat.
+    peak: f64,
     segments: Vec<Segment>,
 }
 
 impl From<Radians> for HorizonMask {
     fn from(min_elevation: Radians) -> Self {
+        let floor = min_elevation.to_f64();
         Self {
-            floor: min_elevation.to_f64(),
+            floor,
+            peak: floor,
             segments: Vec::new(),
         }
     }
@@ -255,15 +259,30 @@ impl HorizonMask {
                 }
             })
             .collect();
-        // Linear between points, so the lowest point is the lowest the mask goes.
+        // Linear between points, so its points bound it.
         let floor = pts.iter().map(|p| p.1).fold(f64::INFINITY, f64::min);
-        Ok(Self { floor, segments })
+        let peak = pts.iter().map(|p| p.1).fold(f64::NEG_INFINITY, f64::max);
+        Ok(Self {
+            floor,
+            peak,
+            segments,
+        }
+        .flatten_if_level())
     }
 
     /// Raise the mask to at least `min_elevation` everywhere.
     #[must_use]
     pub fn with_floor(mut self, min_elevation: impl Into<Radians>) -> Self {
         self.floor = self.floor.max(min_elevation.into().to_f64());
+        self.flatten_if_level()
+    }
+
+    /// Drop the segments of a mask its floor covers, so it takes the flat path.
+    fn flatten_if_level(mut self) -> Self {
+        if self.peak <= self.floor {
+            self.peak = self.floor;
+            self.segments.clear();
+        }
         self
     }
 
@@ -705,6 +724,16 @@ mod tests {
         let m = mask(&[(-0.0, 10.0), (0.0, 20.0), (180.0, 20.0)]);
         assert!((at(&m, 0.0) - 20.0).abs() < 1e-9);
         assert!((at(&m, 359.0) - (10.0 + 10.0 / 180.0)).abs() < 1e-9);
+    }
+
+    #[test]
+    fn test_mask_no_higher_than_its_floor_is_flat() {
+        let flat = |deg| HorizonMask::from(Degrees(deg));
+        assert_eq!(mask(&[(200.0, 12.0)]), flat(12.0));
+        assert_eq!(mask(&[(0.0, 12.0), (90.0, 12.0)]), flat(12.0));
+        let m = mask(&[(0.0, 0.0), (90.0, 5.0)]);
+        assert_eq!(m.clone().with_floor(Degrees(10.0)), flat(10.0));
+        assert!(!m.with_floor(Degrees(3.0)).segments.is_empty());
     }
 
     #[test]

@@ -427,9 +427,16 @@ fn transits_with(min_elevation: impl Into<HorizonMask>) -> Vec<sgp4_predict::Tra
 }
 
 #[test]
-fn test_flat_horizon_mask_matches_min_elevation() {
-    let flat = HorizonMask::new([(Degrees(0.0), Degrees(30.0))]).unwrap();
-    let masked = transits_with(&flat);
+fn test_level_horizon_mask_matches_min_elevation() {
+    // A hair above 30° to the west, so it takes the masked path yet should
+    // find the same passes as a plain 30°.
+    let level = HorizonMask::new([
+        (Degrees(0.0), Degrees(30.0)),
+        (Degrees(180.0), Degrees(30.0)),
+        (Degrees(270.0), Degrees(30.000_001)),
+    ])
+    .unwrap();
+    let masked = transits_with(&level);
     let plain = transits_with(Degrees(30.0));
     assert!(!plain.is_empty());
     assert_eq!(masked.len(), plain.len());
