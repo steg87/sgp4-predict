@@ -174,7 +174,7 @@ pub use crate::{
     predict::{GroundTrackIter, PredictionIter},
     roots::{Error as RootsError, Refinement},
     time::{DateTimeIter, IntervalRange, TimeWindow},
-    transits::{MaxElevationOpts, Transit, TransitIter, TransitIterOpts},
+    transits::{HorizonMask, MaxElevationOpts, Transit, TransitIter, TransitIterOpts},
     types::{Tle, TleParseError},
     vectors::{Position, StateVector, UnitVector, Velocity},
 };
@@ -371,6 +371,10 @@ pub enum Error {
     /// and no orbit plane.
     #[error("state has no orbit plane")]
     NoOrbitPlane,
+    /// A [`HorizonMask`] was empty, non-finite or had more than two points at
+    /// one azimuth.
+    #[error("invalid horizon mask: {0}")]
+    InvalidHorizonMask(String),
     /// Escape hatch for custom `EventFunction` implementations (`generics`
     /// feature) whose failures don't fit another variant.
     #[error("{0}")]

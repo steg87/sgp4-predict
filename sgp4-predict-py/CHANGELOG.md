@@ -11,6 +11,10 @@ publishes it verbatim as the GitHub Release body — see `docs/RELEASING.md`.
 
 ## [Unreleased]
 
+### Added
+
+- `HorizonMask`, a ground station's azimuth-dependent minimum elevation, and a keyword-only `horizon_mask` argument on `Predictor.transits_iter` and `detect_transit`. A pass blocked part-way through is reported as separate transits.
+
 ## [0.7.0] - 2026-11-12
 
 ### Added

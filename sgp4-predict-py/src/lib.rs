@@ -5,6 +5,7 @@ mod area;
 mod convert;
 mod elements;
 mod errors;
+mod horizon_mask;
 mod predictor;
 mod tle;
 mod types;
@@ -12,6 +13,7 @@ mod vectors;
 
 use area::{Circle, Coverage, FillRule, GeodeticPoint, LatLon, Polygon, Rectangle};
 use elements::{Classification, Elements};
+use horizon_mask::HorizonMask;
 use predictor::{
     AoiIter, ApsisIter, ArgLatIter, GroundTrackIter, IlluminationIter, ObservationIter,
     PredictionIter, Predictor, Refinement, TransitIter,
@@ -36,6 +38,7 @@ fn _sgp4_predict(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Tle>()?;
     m.add_class::<LatLon>()?;
     m.add_class::<GeodeticPoint>()?;
+    m.add_class::<HorizonMask>()?;
     m.add_class::<PyVec3>()?;
     m.add_class::<StateVectorTeme>()?;
     m.add_class::<StateVectorEcef>()?;

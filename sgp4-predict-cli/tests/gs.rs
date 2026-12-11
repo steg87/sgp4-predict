@@ -107,6 +107,23 @@ fn test_add_rejects_duplicate_id() {
 }
 
 #[test]
+fn test_add_force_keeps_the_horizon_mask() {
+    let config = fresh_config("gs_add_force_mask");
+    std::fs::create_dir_all(config.parent().unwrap()).unwrap();
+    std::fs::write(
+        &config,
+        "groundstations:\n  glasgow:\n    location: { latitude: 55.86, longitude: -4.25 }\n    \
+         horizon_mask: [{ azimuth: 0, elevation: 5 }, { azimuth: 180, elevation: 20 }]\n",
+    )
+    .unwrap();
+
+    ok(&gs(&config, &["add", "--force"], "glasgow\n1\n2\n3\n"));
+    let text = std::fs::read_to_string(&config).unwrap();
+    assert!(text.contains("latitude: 1.0"), "{text}");
+    assert!(text.contains("elevation: 20.0"), "{text}");
+}
+
+#[test]
 fn test_add_rejects_out_of_range_latitude() {
     let config = fresh_config("gs_add_bad_lat");
     let out = gs(&config, &["add"], "bad\n91\n0\n0\n");

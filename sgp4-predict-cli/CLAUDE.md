@@ -36,7 +36,7 @@ Ground locations and areas of interest come from the config file: `--gs <id>` na
 
 ## Config file (`config.rs`)
 
-Schema: `groundstations: {id: {location: {latitude, longitude, altitude}}}`; `altitude` defaults to 0, and every struct is `deny_unknown_fields` so typos error rather than being silently dropped. The path is `--config`, else `dirs::home_dir().join(".sgp4-predict").join("config.yaml")` — one expression covering both Unix and Windows, so keep new path handling `PathBuf`-based rather than string-formatted.
+Schema: `groundstations: {id: {location: {latitude, longitude, altitude}, horizon_mask: [{azimuth, elevation}]}}`; `altitude` defaults to 0, an empty or absent `horizon_mask` means none (and is not serialised, so `gs add`/`gs remove` do not grow a stub), and every struct is `deny_unknown_fields` so typos error rather than being silently dropped. The path is `--config`, else `dirs::home_dir().join(".sgp4-predict").join("config.yaml")` — one expression covering both Unix and Windows, so keep new path handling `PathBuf`-based rather than string-formatted.
 
 **Creation is deliberately asymmetric.** A missing file at the _default_ path is created and seeded with `TEMPLATE` — the user never named it, so it cannot be a typo. A missing `--config` path is an **error** everywhere except `gs add`: creating it would let a mistyped path succeed against a fresh empty config while the real stations sit unread, and the resulting `unknown ground station` error would point at the wrong file. Do not "simplify" this into one rule.
 
@@ -48,7 +48,7 @@ Two entry points: `load()` for the prediction commands; `open_for_edit(path, Mis
 
 `AoiDef::build()` is where geometry is validated, so `aoi add` rejects an impossible shape before writing and `--aoi` rejects one hand-edited into the file. `Config::find_aoi` deliberately skips validation, for the same reason `Config::find` exists: `aoi remove` must be able to delete an entry that no longer builds.
 
-Coordinate range checks live in `Location::validate()`, run from `Config::groundstation()` — the only way to get a `&GroundStation`. Deserialization does not validate, so a `GroundStation` obtained any other way (e.g. indexing `groundstations` directly) is unchecked. Validation is per-lookup, not per-load, so one malformed entry does not block the others.
+Coordinate range checks live in `Location::validate()`, and the mask is built once to check it, both run from `Config::groundstation()` — the only way to get a `&GroundStation`. Deserialization does not validate, so a `GroundStation` obtained any other way (e.g. indexing `groundstations` directly) is unchecked. Validation is per-lookup, not per-load, so one malformed entry does not block the others.
 
 `ObserverArgs` carries this: `validate(&Config)` enforces that `--gs` is present and names a usable station; `resolve(config_path)` loads the config and `remove`s the station to return it owned (the `Config` is local to `resolve`). Errors list the ids the config actually defines, via `Config::ids_hint()` — preserve that wording, which `tests/config.rs` asserts on. Both commands then `.expect()` on `args.observer.gs` when writing the header, sound only because `resolve` ran first.
 

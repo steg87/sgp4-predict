@@ -121,3 +121,53 @@ fn test_out_of_range_latitude_errors() {
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stderr.contains("latitude must be in [-90, 90]"), "{stderr}");
 }
+
+#[test]
+fn test_horizon_mask_shortens_transits_and_is_recorded() {
+    let masked = write_config(
+        "horizon_mask",
+        "groundstations:\n  glasgow:\n    location: { latitude: 55.86, longitude: -4.25 }\n    \
+         horizon_mask:\n      - { azimuth: 80, elevation: 0 }\n      - { azimuth: 90, elevation: 60 }\n      \
+         - { azimuth: 270, elevation: 60 }\n      - { azimuth: 280, elevation: 0 }\n",
+    );
+    let out = transits(&[
+        "--config",
+        masked.to_str().unwrap(),
+        "--gs",
+        "glasgow",
+        "--output-args",
+    ]);
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        stdout.contains("# horizon-mask: 80:0 90:60 270:60 280:0"),
+        "{stdout}"
+    );
+
+    let plain = transits(&["--config", CONFIG_FILE, "--gs", "glasgow", "--output-args"]);
+    let plain = String::from_utf8_lossy(&plain.stdout);
+    assert!(plain.contains("# horizon-mask: none"), "{plain}");
+    assert_ne!(rows(&stdout), rows(&plain));
+}
+
+#[test]
+fn test_invalid_horizon_mask_errors() {
+    let config = write_config(
+        "bad_horizon_mask",
+        "groundstations:\n  bad:\n    location: { latitude: 0.0, longitude: 0.0 }\n    \
+         horizon_mask: [{ azimuth: 10, elevation: 1 }, { azimuth: 10, elevation: 2 }, { azimuth: 10, elevation: 3 }]\n",
+    );
+    let out = transits(&["--config", config.to_str().unwrap(), "--gs", "bad"]);
+    assert!(!out.status.success());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("horizon mask"), "{stderr}");
+}
+
+/// Output rows, without the `#` header.
+fn rows(stdout: &str) -> Vec<&str> {
+    stdout.lines().filter(|l| !l.starts_with('#')).collect()
+}

@@ -3,7 +3,7 @@
 
 use anyhow::Context as _;
 use serde::{Deserialize, Serialize};
-use sgp4_predict::{Degrees, GeodeticPoint};
+use sgp4_predict::{Degrees, GeodeticPoint, HorizonMask};
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
@@ -99,6 +99,33 @@ pub struct Vertex {
 #[serde(deny_unknown_fields)]
 pub struct GroundStation {
     pub location: Location,
+    /// Obstruction profile; omitted when empty, which means no mask.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub horizon_mask: Vec<MaskPoint>,
+}
+
+/// One `(azimuth, elevation)` point of a horizon mask, in degrees.
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct MaskPoint {
+    pub azimuth: f64,
+    pub elevation: f64,
+}
+
+impl GroundStation {
+    /// `min_elevation_deg`, raised to the station's horizon mask if it has one.
+    pub fn threshold(&self, min_elevation_deg: f64) -> anyhow::Result<HorizonMask> {
+        if self.horizon_mask.is_empty() {
+            return Ok(Degrees(min_elevation_deg).into());
+        }
+        let points = self
+            .horizon_mask
+            .iter()
+            .map(|p| (Degrees(p.azimuth), Degrees(p.elevation)));
+        Ok(HorizonMask::new(points)
+            .context("horizon_mask")?
+            .with_floor(Degrees(min_elevation_deg)))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
@@ -120,7 +147,9 @@ pub fn default_path() -> Option<PathBuf> {
 /// Starter config written to [`default_path`] the first time it is needed.
 const TEMPLATE: &str = "\
 # sgp4-predict ground stations. Select one with `--gs <id>`.
-# `altitude` is metres above the ellipsoid and defaults to 0.
+# `altitude` is metres above the ellipsoid and defaults to 0. An optional
+# `horizon_mask` lists `{ azimuth, elevation }` points in degrees; `transits`
+# then only reports time spent above it.
 groundstations:
   glasgow:
     location:
@@ -299,6 +328,7 @@ impl Config {
         station
             .location
             .validate()
+            .and_then(|()| station.threshold(0.0).map(drop))
             .with_context(|| format!("ground station '{id}'"))?;
         Ok(station)
     }

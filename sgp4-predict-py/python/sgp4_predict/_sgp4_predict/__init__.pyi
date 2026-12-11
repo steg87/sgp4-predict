@@ -21,6 +21,7 @@ __all__ = [
     "FillRule",
     "GeodeticPoint",
     "GroundTrackIter",
+    "HorizonMask",
     "Illumination",
     "IlluminationIter",
     "IlluminationState",
@@ -360,6 +361,30 @@ class GroundTrackIter:
     """
     def __iter__(self) -> GroundTrackIter: ...
     def __next__(self) -> tuple[datetime.datetime, GeodeticPoint]: ...
+
+@typing.final
+class HorizonMask:
+    r"""
+    A ground station's obstruction profile: the minimum elevation at each
+    azimuth, linearly interpolated between points and wrapping across north.
+    
+    `points` are `(azimuth_deg, elevation_deg)` pairs in any order, azimuth
+    clockwise from north, in any range spanning at most one turn (0 to 360,
+    -180 to 180). Two points at the same azimuth make a vertical edge: the first
+    listed is the elevation approached clockwise, the second the one it steps
+    to. Where the turn closes on itself, as 0 and 360 do, the point that ends
+    the turn is the one approached clockwise. Raises `ValueError` for no points,
+    a non-finite value, azimuths spanning more than 360, or more than two points
+    at one azimuth.
+    
+    Pass it as `horizon_mask` to `Predictor.transits_iter` or `detect_transit`.
+    """
+    def __eq__(self, other: builtins.object, /) -> builtins.bool: ...
+    def __new__(cls, points: typing.Sequence[tuple[builtins.float, builtins.float]]) -> HorizonMask: ...
+    def elevation_at_deg(self, azimuth_deg: builtins.float) -> builtins.float:
+        r"""
+        The mask elevation in degrees at `azimuth_deg`.
+        """
 
 @typing.final
 class Illumination:
@@ -810,12 +835,14 @@ class Predictor:
         `interval` must expose `.start` and `.end` datetime properties.
         Pass an `Interval`, `Transit`, or `Illumination` object.
         """
-    def transits_iter(self, observer: GeodeticPoint, interval: sgp4_predict.IntervalRange, min_elevation_deg: builtins.float, *, min_step: typing.Optional[datetime.timedelta] = None, max_step: typing.Optional[datetime.timedelta] = None, walk_step: typing.Optional[datetime.timedelta] = None, max_transit_duration: typing.Optional[datetime.timedelta] = None, skip_leading_partial: typing.Optional[builtins.bool] = None, clamp_to_interval: typing.Optional[builtins.bool] = None) -> TransitIter:
+    def transits_iter(self, observer: GeodeticPoint, interval: sgp4_predict.IntervalRange, min_elevation_deg: builtins.float, *, horizon_mask: typing.Optional[HorizonMask] = None, min_step: typing.Optional[datetime.timedelta] = None, max_step: typing.Optional[datetime.timedelta] = None, walk_step: typing.Optional[datetime.timedelta] = None, max_transit_duration: typing.Optional[datetime.timedelta] = None, skip_leading_partial: typing.Optional[builtins.bool] = None, clamp_to_interval: typing.Optional[builtins.bool] = None) -> TransitIter:
         r"""
         Iterate over satellite passes visible to the observer within the interval.
         
         `interval` must expose `.start` and `.end` datetime properties.
         `min_elevation_deg`: minimum elevation above the horizon in degrees.
+        `horizon_mask` raises it per azimuth; a pass blocked part-way through
+        is reported as separate transits.
         
         The keyword-only arguments tune the coarse scan; each defaults to the
         library's own value.
@@ -925,11 +952,12 @@ class Predictor:
         `max_window_duration` raises `RuntimeError`; sunlit windows are the gaps
         between eclipse windows and are never bounded by it.
         """
-    def detect_transit(self, t: datetime.datetime, observer: GeodeticPoint, min_elevation_deg: builtins.float, *, walk_step: typing.Optional[datetime.timedelta] = None, max_transit_duration: typing.Optional[datetime.timedelta] = None) -> typing.Optional[Transit]:
+    def detect_transit(self, t: datetime.datetime, observer: GeodeticPoint, min_elevation_deg: builtins.float, *, horizon_mask: typing.Optional[HorizonMask] = None, walk_step: typing.Optional[datetime.timedelta] = None, max_transit_duration: typing.Optional[datetime.timedelta] = None) -> typing.Optional[Transit]:
         r"""
         Detect whether a transit is in progress at time `t`.
         
-        Returns `None` if the satellite is below `min_elevation_deg` at `t`.
+        Returns `None` if the satellite is below `min_elevation_deg`, or below
+        `horizon_mask` at its azimuth, at `t`.
         Searches backward and forward to bracket AoS and LoS.
         
         Raises `RuntimeError` if the transit turns out to be longer than

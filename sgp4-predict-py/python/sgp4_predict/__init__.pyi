@@ -39,6 +39,7 @@ __all__ = [
     "FillRule",
     "GeodeticPoint",
     "GroundTrackIter",
+    "HorizonMask",
     "Illumination",
     "IlluminationIter",
     "IlluminationState",

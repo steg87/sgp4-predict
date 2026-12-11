@@ -91,7 +91,7 @@ pub struct GsAddArgs {
     #[arg(value_name = "ID")]
     pub id: Option<String>,
 
-    /// Replace an existing station with this id
+    /// Replace an existing station's location, keeping its horizon mask
     #[arg(short, long)]
     pub force: bool,
 }
