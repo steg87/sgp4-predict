@@ -121,6 +121,8 @@ impl EventFunction for ElevationAboveMask {
         let (el, el_rate) = enu.elevation_and_rate();
         let flat = self.mask.segments.is_empty();
         // The mask never dips below its floor, so the azimuth is only needed above it.
+        // That makes the value jump at the floor: it is right in sign only, which
+        // is all bracketing reads, so it must not drive a rate-based step.
         let threshold = if flat || el <= self.mask.floor {
             self.mask.floor
         } else {
