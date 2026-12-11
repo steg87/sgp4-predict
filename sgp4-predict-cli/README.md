@@ -87,7 +87,7 @@ groundstations:
 | `location.latitude`  | yes      | degrees, `[-90, 90]`                    |
 | `location.longitude` | yes      | degrees, `[-180, 180]`                  |
 | `location.altitude`  | no       | metres above the ellipsoid (default: 0) |
-| `horizon_mask`       | no       | `{azimuth, elevation}` points in degrees, interpolated linearly and wrapping past north; two at one azimuth make a vertical edge. `transits` reports only time above both it and `--min-elevation` |
+| `horizon_mask`       | no       | `{azimuth, elevation}` points in degrees, interpolated linearly and wrapping past north, in any azimuth range spanning at most 360° (0–360, −180–180); two at one azimuth make a vertical edge, and a closing 360° point is the elevation approaching north. `transits` reports only time above both it and `--min-elevation` |
 
 Unrecognised fields are rejected, so typos surface as errors.
 

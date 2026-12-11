@@ -369,10 +369,13 @@ class HorizonMask:
     azimuth, linearly interpolated between points and wrapping across north.
     
     `points` are `(azimuth_deg, elevation_deg)` pairs in any order, azimuth
-    clockwise from north. Two points at the same azimuth make a vertical edge:
-    the first listed is the elevation approached clockwise, the second the one
-    it steps to. Raises `ValueError` for no points, a non-finite value, or more
-    than two points at one azimuth.
+    clockwise from north, in any range spanning at most one turn (0 to 360,
+    -180 to 180). Two points at the same azimuth make a vertical edge: the first
+    listed is the elevation approached clockwise, the second the one it steps
+    to. Where the turn closes on itself, as 0 and 360 do, the point that ends
+    the turn is the one approached clockwise. Raises `ValueError` for no points,
+    a non-finite value, azimuths spanning more than 360, or more than two points
+    at one azimuth.
     
     Pass it as `horizon_mask` to `Predictor.transits_iter` or `detect_transit`.
     """

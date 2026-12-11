@@ -196,18 +196,22 @@ impl From<&HorizonMask> for HorizonMask {
 impl HorizonMask {
     /// Build a mask from `(azimuth, elevation)` points in degrees, in any order.
     ///
-    /// Two points at the same azimuth make a vertical edge: the first listed is
-    /// the elevation approached clockwise, the second the one it steps to.
+    /// Azimuths may use any range spanning at most one turn, such as 0° to 360°
+    /// or −180° to 180°: the smallest listed azimuth starts the turn and the
+    /// largest ends it. Two points at the same azimuth make a vertical edge: the
+    /// first listed is the elevation approached clockwise, the second the one it
+    /// steps to. Where the turn closes on itself, as 0° and 360° do, the point
+    /// that ends the turn is the one approached clockwise.
     ///
     /// Returns [`Error::InvalidHorizonMask`] if `points` is empty, holds a
-    /// non-finite value, or has more than two points at one azimuth (modulo
-    /// 360°).
+    /// non-finite value, spans more than 360° of azimuth, or has more than two
+    /// points at one azimuth.
     pub fn new(points: impl IntoIterator<Item = (Degrees, Degrees)>) -> Result<Self> {
         let bad = |msg: &str| Err(Error::InvalidHorizonMask(msg.into()));
         let mut pts: Vec<(f64, f64)> = points
             .into_iter()
-            // Normalised in degrees first, so 370° and 10° compare equal exactly.
-            .map(|(a, e)| (wrap(a.normalized().radians()), e.radians()))
+            // `+ 0.0` makes -0° equal to 0°, which `total_cmp` would sort first.
+            .map(|(a, e)| (a.0 + 0.0, e.radians()))
             .collect();
         if pts.is_empty() {
             return bad("no points");
@@ -215,8 +219,21 @@ impl HorizonMask {
         if pts.iter().any(|(a, e)| !a.is_finite() || !e.is_finite()) {
             return bad("non-finite value");
         }
-        // Stable, so an edge's two points keep their listed order.
+        // Sorted as listed, before wrapping, so the point that closes the turn
+        // (360° after 0°, 180° after −180°) stays last. Stable, so an edge's two
+        // points keep their listed order.
         pts.sort_by(|a, b| a.0.total_cmp(&b.0));
+        if pts[pts.len() - 1].0 - pts[0].0 > 360.0 {
+            return bad("azimuths span more than 360°");
+        }
+        for p in &mut pts {
+            // Normalised in degrees first, so 360° and 0° compare equal exactly.
+            p.0 = wrap(Degrees(p.0).normalized().radians());
+        }
+        // One turn from the smallest listed azimuth: restart it at north.
+        if let Some(i) = (1..pts.len()).find(|&i| pts[i].0 < pts[i - 1].0) {
+            pts.rotate_left(i);
+        }
         if pts.windows(3).any(|w| w[0].0 == w[2].0) {
             return bad("more than two points at one azimuth");
         }
@@ -672,13 +689,33 @@ mod tests {
     }
 
     #[test]
+    fn test_point_closing_the_turn_is_approached_clockwise() {
+        // 0–360°: the 360° point ends the turn, so north steps from 25° to 5°.
+        let m = mask(&[(0.0, 5.0), (180.0, 5.0), (360.0, 25.0)]);
+        assert!((at(&m, 0.0) - 5.0).abs() < 1e-9);
+        assert!((at(&m, 90.0) - 5.0).abs() < 1e-9);
+        assert!((at(&m, 270.0) - 15.0).abs() < 1e-9);
+        assert!((at(&m, 359.0) - (25.0 - 20.0 / 180.0)).abs() < 1e-9);
+        // ±180°: the 180° point ends the turn, so south steps from 5° to 25°.
+        let m = mask(&[(-180.0, 25.0), (0.0, 5.0), (180.0, 5.0)]);
+        assert!((at(&m, 90.0) - 5.0).abs() < 1e-9);
+        assert!((at(&m, 180.0) - 25.0).abs() < 1e-9);
+        assert!((at(&m, 270.0) - 15.0).abs() < 1e-9);
+        // -0° is 0°, so the two keep their listed order as an edge.
+        let m = mask(&[(-0.0, 10.0), (0.0, 20.0), (180.0, 20.0)]);
+        assert!((at(&m, 0.0) - 20.0).abs() < 1e-9);
+        assert!((at(&m, 359.0) - (10.0 + 10.0 / 180.0)).abs() < 1e-9);
+    }
+
+    #[test]
     fn test_new_rejects_bad_input() {
         let d = |a, e| (Degrees(a), Degrees(e));
         for pts in [
             vec![],
             vec![d(f64::NAN, 1.0)],
             vec![d(1.0, f64::INFINITY)],
-            vec![d(10.0, 1.0), d(370.0, 2.0), d(10.0, 3.0)],
+            vec![d(0.0, 1.0), d(0.0, 2.0), d(360.0, 3.0)],
+            vec![d(10.0, 1.0), d(370.5, 2.0)],
         ] {
             assert!(matches!(
                 HorizonMask::new(pts),

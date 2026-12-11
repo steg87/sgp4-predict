@@ -12,7 +12,7 @@ publishes it verbatim as the GitHub Release body — see `docs/RELEASING.md`.
 
 ### Added
 
-- `HorizonMask`, an azimuth-dependent minimum elevation built with `HorizonMask::new` from any iterator of `(azimuth, elevation)` points and raised with `HorizonMask::with_floor`. Pass `&mask` as the `min_elevation` of `transits_iter` or `detect_transit`; a pass masked part-way through is reported as separate transits. Two points at the same azimuth make a vertical edge, as station mask files commonly list them. `Error::InvalidHorizonMask` reports a bad one.
+- `HorizonMask`, an azimuth-dependent minimum elevation built with `HorizonMask::new` from any iterator of `(azimuth, elevation)` points, in any azimuth range spanning at most 360°, and raised with `HorizonMask::with_floor`. Pass `&mask` as the `min_elevation` of `transits_iter` or `detect_transit`; a pass masked part-way through is reported as separate transits. Two points at the same azimuth make a vertical edge, as station mask files commonly list them. `Error::InvalidHorizonMask` reports a bad one.
 
 ### Changed
 
